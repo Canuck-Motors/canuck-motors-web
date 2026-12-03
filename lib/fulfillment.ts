@@ -258,6 +258,46 @@ async function fallbackOrFail(orderId: string, jobId: string, attempts: number, 
   });
 }
 
+export async function routeEligiblePaidOrders(limit = 100) {
+  const admin = createAdminClient();
+  const capped = Math.max(1, Math.min(250, Math.trunc(limit)));
+
+  const { data: orders, error } = await admin
+    .from("orders")
+    .select("id, delivery_method, payment_status, fulfillment_status, status")
+    .eq("payment_status", "paid")
+    .neq("delivery_method", "uber")
+    .in("fulfillment_status", ["unfulfilled", "processing", "packed"])
+    .not("status", "in", '("cancelled","refunded","delivered")')
+    .order("updated_on", { ascending: true })
+    .limit(capped);
+
+  if (error) throw new Error(error.message);
+
+  let routed = 0;
+  let failed = 0;
+
+  for (const order of orders ?? []) {
+    const { error: routeError } = await admin.rpc("route_order_fulfillment", {
+      p_order_id: order.id,
+    });
+
+    if (routeError) {
+      failed += 1;
+      console.error("Unable to route paid order for fulfillment:", order.id, routeError.message);
+      continue;
+    }
+
+    routed += 1;
+  }
+
+  return {
+    processed: (orders ?? []).length,
+    routed,
+    failed,
+  };
+}
+
 export async function processFulfillmentQueue(limit = 25): Promise<FulfillmentResult> {
   const admin = createAdminClient();
   const cappedLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
