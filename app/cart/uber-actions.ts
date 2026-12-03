@@ -23,8 +23,8 @@ export async function quoteUberDelivery(input: {
     state: input.state.trim(),
     zip: input.zip.trim(),
   };
-  if (!["vancouver", "burnaby"].includes(a.city.toLowerCase())) {
-    return { ok: false, message: "Uber same-day delivery is only available in Vancouver and Burnaby. Please choose standard shipping." };
+  if (!["vancouver", "burnaby", "richmond"].includes(a.city.toLowerCase())) {
+    return { ok: false, message: "Uber same-day delivery is only available in Vancouver, Burnaby and Richmond. Please choose standard shipping." };
   }
   if (!a.street || !a.city || !a.state || !a.zip) {
     return { ok: false, message: "Please fill in the full delivery address." };
