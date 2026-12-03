@@ -38,7 +38,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
     title: "Help",
     links: [
       { label: "My Orders", href: "/account/orders" },
-      { label: "Return & Exchange", href: "/account/returns" },
+      { label: "Warranty, Returns & Exchanges", href: "/warranty-returns-exchanges" },
     ],
   },
 ];
