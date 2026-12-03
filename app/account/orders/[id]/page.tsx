@@ -149,12 +149,8 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
 
   const activeItemCount = (items ?? []).filter((i) => !i.cancelled_on).length;
 
-  // A booked Uber courier is already on the way: no cancelling until it is delivered.
-  const uberLocked =
-    order.delivery_method === "uber" &&
-    !!order.uber_delivery_id &&
-    !["canceled", "cancelled", "booking_failed"].includes(String(order.uber_status ?? "")) &&
-    order.fulfillment_status !== "delivered";
+  // Uber same-day delivery orders are final sale: no cancellation, return or exchange.
+  const uberLocked = order.delivery_method === "uber";
 
   const canCancel =
     !uberLocked &&
@@ -215,6 +211,7 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
       ? new Date(order.delivered_on).getTime() + 30 * 86400000
       : null;
   const canRequestReturn =
+    !uberLocked &&
     order.fulfillment_status === "delivered" &&
     returnDeadline !== null &&
     returnDeadline >= now;
@@ -914,10 +911,10 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
 
             {uberLocked && order.payment_status === "paid" && (
               <section className="mt-8 rounded-[26px] border border-black/5 bg-white p-6 text-sm leading-6 text-muted-foreground shadow-sm">
-                <p className="font-bold text-ink">Out for same-day delivery</p>
+                <p className="font-bold text-ink">Uber same-day delivery</p>
                 <p className="mt-1">
-                  Your order is with an Uber courier, so it can&apos;t be cancelled. After it&apos;s delivered you can request a
-                  return from this page. Questions? Email contactus@canuckmotors.ca or call 604-445-0147.
+                  Same-day Uber delivery orders cannot be cancelled, returned or exchanged. Questions? Email
+                  contactus@canuckmotors.ca or call 604-445-0147.
                 </p>
               </section>
             )}
