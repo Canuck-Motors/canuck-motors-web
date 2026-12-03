@@ -53,8 +53,8 @@ export async function beginCheckout(formData: FormData) {
     if (!uberDropoff.name || !uberDropoff.phone || !uberDropoff.street || !uberDropoff.city || !uberDropoff.state || !uberDropoff.zip) {
       redirect(`/cart?checkout_error=${encodeURIComponent("Please fill in the Uber delivery name, phone and address.")}`);
     }
-    if (!["vancouver", "burnaby"].includes(uberDropoff.city.toLowerCase())) {
-      redirect(`/cart?checkout_error=${encodeURIComponent("Uber same-day delivery is only available in Vancouver and Burnaby.")}`);
+    if (!["vancouver", "burnaby", "richmond"].includes(uberDropoff.city.toLowerCase())) {
+      redirect(`/cart?checkout_error=${encodeURIComponent("Uber same-day delivery is only available in Vancouver, Burnaby and Richmond.")}`);
     }
     try {
       // Price is always re-checked on the server, never trusted from the browser.
@@ -83,8 +83,8 @@ export async function beginCheckout(formData: FormData) {
       .eq("auth_user_id", authData.user.id)
       .maybeSingle();
     const acctCity = String((prof?.shipping_address as { city?: string } | null)?.city ?? "").trim().toLowerCase();
-    if (!["vancouver", "burnaby"].includes(acctCity)) {
-      redirect(`/cart?checkout_error=${encodeURIComponent("Uber same-day delivery is only available for Vancouver and Burnaby accounts.")}`);
+    if (!["vancouver", "burnaby", "richmond"].includes(acctCity)) {
+      redirect(`/cart?checkout_error=${encodeURIComponent("Uber same-day delivery is only available for Vancouver, Burnaby and Richmond accounts.")}`);
     }
   }
 
