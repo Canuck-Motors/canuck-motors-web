@@ -75,18 +75,24 @@ export async function POST(request: Request) {
       eta: live.dropoffEta ?? null,
     });
 
-    // Keep the normal order status in step. Failure here must never reject the webhook.
+    // Keep customer-visible order status and fulfillment status synchronized.
+    // Uber same-day orders are final sale, so no return window is opened.
     const deliveredAt = new Date();
-    const returnWindowEndsOn = new Date(deliveredAt);
-    returnWindowEndsOn.setUTCDate(returnWindowEndsOn.getUTCDate() + 15);
 
     const map: Record<string, Record<string, unknown>> = {
-      pickup_complete: { fulfillment_status: "out_for_delivery" },
-      dropoff: { fulfillment_status: "out_for_delivery" },
+      pickup_complete: {
+        status: "out_for_delivery",
+        fulfillment_status: "out_for_delivery",
+      },
+      dropoff: {
+        status: "out_for_delivery",
+        fulfillment_status: "out_for_delivery",
+      },
       delivered: {
+        status: "delivered",
         fulfillment_status: "delivered",
         delivered_on: deliveredAt.toISOString(),
-        return_window_ends_on: returnWindowEndsOn.toISOString(),
+        return_window_ends_on: null,
       },
     };
     if (status && map[status]) await admin.from("orders").update(map[status]).eq("id", order.id);
