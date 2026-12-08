@@ -857,7 +857,7 @@ export async function syncAmazonMcfPackageTracking(limit = 50) {
       if (allDelivered) {
         const deliveredAt = deliveredOn ?? new Date().toISOString();
         const returnWindowEndsOn = new Date(deliveredAt);
-        returnWindowEndsOn.setUTCDate(returnWindowEndsOn.getUTCDate() + 15);
+        returnWindowEndsOn.setUTCDate(returnWindowEndsOn.getUTCDate() + 30);
 
         orderPatch.delivered_on = deliveredAt;
         orderPatch.return_window_ends_on = returnWindowEndsOn.toISOString();
