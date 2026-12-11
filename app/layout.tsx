@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import { Outfit } from "next/font/google";
 import ChatLauncher from "@/components/chat/ChatLauncher";
 import FrenchRuntime from "@/components/i18n/FrenchRuntime";
+import GoogleAnalytics from "@/components/GoogleAnalytics";
 import { LANG_BOOT_SCRIPT } from "@/lib/i18n/lang";
 import "./globals.css";
 
@@ -92,6 +93,7 @@ export default function RootLayout({
   <MiniCart />
   <ChatLauncher />
   <FrenchRuntime />
+  <GoogleAnalytics />
   <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }} />
 </body>
     </html>
