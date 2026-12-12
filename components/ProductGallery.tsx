@@ -57,6 +57,26 @@ export default function ProductGallery({
     });
   }
 
+  // True when a tap/click lands on the photo itself, not on the empty space around it
+  // (the image box is bigger than the photo because the photo keeps its shape).
+  function onPhoto(e: React.MouseEvent<HTMLImageElement>) {
+    const img = e.currentTarget;
+    const r = img.getBoundingClientRect();
+    if (!img.naturalWidth || !img.naturalHeight) return true;
+    const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+    const w = img.naturalWidth * scale;
+    const h = img.naturalHeight * scale;
+    const left = r.left + (r.width - w) / 2;
+    const top = r.top + (r.height - h) / 2;
+    return e.clientX >= left && e.clientX <= left + w && e.clientY >= top && e.clientY <= top + h;
+  }
+
+  // Tapping outside the photo: zoom out first, then close the big view.
+  function tapOutside() {
+    if (zoomed) setZoomed(false);
+    else setOpen(false);
+  }
+
   if (!images.length) {
     return (
       <div className="text-center">
@@ -195,7 +215,10 @@ export default function ProductGallery({
 
             <div
               className="relative h-full w-full max-w-5xl overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation(); // otherwise the dark overlay behind also closes the view
+                tapOutside();
+              }}
               onMouseMove={(e) => zoomed && moveOrigin(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect())}
               onTouchMove={(e) => zoomed && moveOrigin(e.touches[0].clientX, e.touches[0].clientY, e.currentTarget.getBoundingClientRect())}
             >
@@ -205,6 +228,8 @@ export default function ProductGallery({
                 alt={`${name} - photo ${active + 1}`}
                 draggable={false}
                 onClick={(e) => {
+                  if (!onPhoto(e)) return; // empty space around the photo: handled by the wrapper
+                  e.stopPropagation();
                   moveOrigin(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
                   setZoomed((z) => !z);
                 }}
@@ -231,7 +256,7 @@ export default function ProductGallery({
           </div>
 
           <p className="p-3 text-center text-xs text-white/60" onClick={(e) => e.stopPropagation()}>
-            {zoomed ? "Move your mouse to look around. Click to zoom out." : "Click the photo to zoom in."}
+            {zoomed ? "Move around to look. Tap outside the photo to zoom out." : "Tap the photo to zoom in, or tap outside it to close."}
             {photoIdx.length > 1 ? `  ·  Photo ${photoIdx.indexOf(active) + 1} of ${photoIdx.length}` : ""}
           </p>
         </div>
