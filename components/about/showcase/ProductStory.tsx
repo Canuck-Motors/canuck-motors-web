@@ -20,7 +20,7 @@ function pose(keys: Key[], p: number): Key {
     if (p <= b.p) {
       const t = ease((p - a.p) / (b.p - a.p));
       const l = (x: number, y: number) => x + (y - x) * t;
-      return { p, rx: l(a.rx, b.rx), ry: l(a.ry, b.ry), rz: l(a.rz, b.rz), s: l(a.s, b.s), e: l(a.e, b.e) };
+      return { p, rx: l(a.rx, b.rx), ry: l(a.ry, b.ry), rz: l(a.rz, b.rz), s: l(a.s, b.s), e: l(a.e, b.e), ty: l(a.ty ?? 0, b.ty ?? 0) };
     }
   }
   return keys[keys.length - 1];
@@ -28,6 +28,8 @@ function pose(keys: Key[], p: number): Key {
 
 export function ProductStory({ product }: { product: ProductDef }) {
   const { layers, keys, chapters } = product;
+  const W = product.stage?.w ?? STAGE;
+  const H = product.stage?.h ?? STAGE;
   const sectionRef = useRef<HTMLElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -70,7 +72,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
     let fit = 1;
     const measure = () => {
       setTop();
-      fit = Math.min(1, stage.clientWidth / (STAGE + 60), stage.clientHeight / (STAGE + 60));
+      fit = Math.min(1, stage.clientWidth / (W + 60), stage.clientHeight / (H + 60));
     };
     measure();
     window.addEventListener("resize", measure);
@@ -94,7 +96,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
 
       const k = pose(keys, p);
       if (rigRef.current) {
-        rigRef.current.style.transform = `scale(${(k.s * fit).toFixed(4)}) rotateX(${k.rx.toFixed(2)}deg) rotateY(${k.ry.toFixed(2)}deg) rotateZ(${k.rz.toFixed(2)}deg)`;
+        rigRef.current.style.transform = `translateY(${(k.ty ?? 0).toFixed(1)}px) scale(${(k.s * fit).toFixed(4)}) rotateX(${k.rx.toFixed(2)}deg) rotateY(${k.ry.toFixed(2)}deg) rotateZ(${k.rz.toFixed(2)}deg)`;
       }
       if (shadowRef.current) {
         shadowRef.current.style.opacity = String(0.25 + 0.35 * (1 - k.e));
@@ -122,7 +124,9 @@ export function ProductStory({ product }: { product: ProductDef }) {
         const own = focus.get(layer.id) ?? 0;
         const z = layer.z + layer.ez * k.e + own * 24 * Math.sign(layer.ez || 1);
         const spin = (layer.spin ?? 0) * ease(clamp(p / 0.92)); // lands upright for the final shot
-        el.style.transform = `translateZ(${z.toFixed(2)}px) rotateZ(${spin.toFixed(2)}deg)`;
+        el.style.transform = layer.photo
+          ? `translate3d(0, ${(layer.photo.lift * (1 - k.e)).toFixed(2)}px, ${z.toFixed(2)}px)`
+          : `translateZ(${z.toFixed(2)}px) rotateZ(${spin.toFixed(2)}deg)`;
         el.style.opacity = String(1 - 0.72 * anyFocus * (1 - own));
         el.style.filter = !lite && own > 0.01 ? `drop-shadow(0 0 ${(18 * own).toFixed(1)}px rgba(214,40,40,${(0.75 * own).toFixed(2)}))` : "none";
       });
@@ -143,13 +147,35 @@ export function ProductStory({ product }: { product: ProductDef }) {
       io.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [chapters, keys, layers]);
+  }, [chapters, keys, layers, W, H]);
 
   // Built once per (layers, slice, near). The chapter highlight (setActive) re-renders this component
   // while scrolling; without this, every re-render rebuilt hundreds of SVG slices and the page stuttered.
   const layerEls = useMemo(
     () =>
           layers.map((layer, i) => {
+            if (layer.photo) {
+              const ph = layer.photo;
+              return (
+                <div
+                  key={layer.id}
+                  ref={(el) => {
+                    layerRefs.current[i] = el;
+                  }}
+                  className="absolute inset-0 [transform-style:preserve-3d] lg:transition-[filter]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={near ? ph.src : undefined}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className="pointer-events-none absolute max-w-none select-none lg:[filter:drop-shadow(0_16px_18px_rgba(0,0,0,0.45))]"
+                    style={{ left: ph.x, top: ph.y, width: ph.w, height: ph.h }}
+                  />
+                </div>
+              );
+            }
             const slices = Math.max(1, Math.round(layer.thickness / slice));
             return (
               <div
@@ -242,7 +268,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
             <div
               ref={rigRef}
               className="absolute left-1/2 top-1/2 [transform-style:preserve-3d] will-change-transform"
-              style={{ width: STAGE, height: STAGE, marginLeft: -STAGE / 2, marginTop: -STAGE / 2 }}
+              style={{ width: W, height: H, marginLeft: -W / 2, marginTop: -H / 2 }}
             >
               {layerEls}
             </div>

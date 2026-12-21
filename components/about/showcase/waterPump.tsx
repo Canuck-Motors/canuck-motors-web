@@ -1,50 +1,62 @@
-import { circle, type ProductDef } from "./types";
+import type { ProductDef } from "./types";
 
-const C = 260;
-const polar = (r: number, deg: number) => {
-  const a = (deg * Math.PI) / 180;
-  return [C + r * Math.cos(a), C + r * Math.sin(a)] as const;
-};
+// Real product photos (cut out of one exploded-view shot). Positions are in stage px: the source photo
+// is 1024 x 1536, drawn at half size so the stage is 520 x 780.
+const F = 520 / 1024;
+const STAGE_W = 520;
+const STAGE_H = Math.round(1536 * F);
 
-// Housing: round body, three bolt bosses and an inlet neck.
-const EARS = [-90, 30, 150].map((d) => polar(146, d));
-const EAR_PATHS = EARS.map(([x, y]) => circle(28, x, y));
-const NECK = "M370 232 L478 232 Q490 232 490 244 L490 276 Q490 288 478 288 L370 288 Z";
-const HOUSING_OUTLINE = [circle(136), ...EAR_PATHS, NECK];
+type Part = { id: string; label: string; box: [number, number, number, number]; assembledY: number; z: number; ez: number };
+const PARTS: Part[] = [
+  { id: "impeller", label: "Impeller", box: [327, 1221, 372, 271], assembledY: 770, z: -60, ez: -120 },
+  { id: "gasket", label: "Gasket", box: [259, 1001, 516, 222], assembledY: 800, z: -45, ez: -80 },
+  { id: "seal", label: "Seal", box: [422, 846, 182, 159], assembledY: 800, z: -30, ez: -40 },
+  { id: "housing", label: "Housing", box: [242, 429, 639, 440], assembledY: 649, z: 0, ez: 0 },
+  { id: "bearing", label: "Bearing", box: [405, 292, 216, 141], assembledY: 500, z: 30, ez: 60 },
+  { id: "pulley", label: "Pulley flange", box: [260, 23, 503, 271], assembledY: 440, z: 50, ez: 120 },
+];
 
-const tex = (name: string) => (
-  <image href={`/about/waterpump/${name}.webp`} x="0" y="0" width="520" height="520" preserveAspectRatio="none" />
-);
-
-const pulley = tex("pulley");
-const bearing = tex("bearing");
-const housing = tex("housing");
-const seal = tex("seal");
-const gasket = tex("gasket");
-const impeller = tex("impeller");
+const layers: ProductDef["layers"] = PARTS.map((p) => {
+  const [x, y, w, h] = p.box;
+  return {
+    id: p.id,
+    label: p.label,
+    z: p.z,
+    ez: p.ez,
+    thickness: 0,
+    edge: "#000",
+    outline: [],
+    face: null,
+    photo: {
+      src: `/about/pump/${p.id}.webp`,
+      x: x * F,
+      y: y * F,
+      w: w * F,
+      h: h * F,
+      lift: (p.assembledY - (y + h / 2)) * F,
+    },
+  };
+});
 
 export const waterPump: ProductDef = {
   id: "water-pumps",
   tab: "Water Pumps",
   intro:
     "Your water pump moves coolant through the engine thousands of times every drive. Scroll to take a CM water pump apart and see what keeps it running cool, quiet and leak-free.",
-  layers: [
-    { id: "impeller", label: "Impeller", z: -64, ez: -250, thickness: 18, edge: "#4a4f56", outline: [circle(96)], face: impeller, spin: 1080 },
-    { id: "gasket", label: "Gasket", z: -46, ez: -150, thickness: 2, edge: "#111113", outline: [`${circle(150)} ${circle(124)}`], face: gasket },
-    { id: "seal", label: "Seal", z: -28, ez: -80, thickness: 8, edge: "#08080a", outline: [circle(44)], face: seal },
-    { id: "housing", label: "Housing", z: 0, ez: 0, thickness: 40, edge: "#8a8f95", outline: HOUSING_OUTLINE, face: housing },
-    { id: "bearing", label: "Bearing", z: 34, ez: 110, thickness: 30, edge: "#7b8188", outline: [circle(62)], face: bearing, spin: 360 },
-    { id: "pulley", label: "Pulley flange", z: 54, ez: 210, thickness: 14, edge: "#6c727a", outline: [circle(105)], face: pulley, spin: 720 },
-  ],
+  stage: { w: STAGE_W, h: STAGE_H },
+  layers,
   keys: [
-    { p: 0, rx: 14, ry: 20, rz: 0, s: 0.675, e: 0 },
-    { p: 0.12, rx: 12, ry: -28, rz: 0, s: 1.35, e: 0 },
-    { p: 0.3, rx: 10, ry: -62, rz: 0, s: 1.053, e: 1 },
-    { p: 0.46, rx: 14, ry: -48, rz: 0, s: 1.107, e: 1 },
-    { p: 0.62, rx: 8, ry: -66, rz: 0, s: 1.08, e: 1 },
-    { p: 0.76, rx: 16, ry: -38, rz: 0, s: 1.134, e: 1 },
-    { p: 0.92, rx: 6, ry: -8, rz: 0, s: 1.35, e: 0.1 },
-    { p: 1, rx: 0, ry: 0, rz: 0, s: 1.418, e: 0 },
+    { p: 0, rx: 8, ry: -14, rz: 0, s: 1.5, e: 0, ty: 90 },
+    { p: 0.12, rx: 6, ry: 10, rz: 0, s: 1.55, e: 0, ty: 90 },
+    { p: 0.3, rx: 5, ry: -10, rz: 0, s: 0.95, e: 1, ty: 0 },
+    { p: 0.38, rx: 6, ry: -8, rz: 0, s: 1, e: 1, ty: 0 },
+    { p: 0.46, rx: 8, ry: 12, rz: 0, s: 1.5, e: 1, ty: -450 },
+    { p: 0.54, rx: 6, ry: -10, rz: 0, s: 1.3, e: 1, ty: 75 },
+    { p: 0.62, rx: 6, ry: 8, rz: 0, s: 1.3, e: 1, ty: 80 },
+    { p: 0.69, rx: 6, ry: -8, rz: 0, s: 1.25, e: 1, ty: -71 },
+    { p: 0.78, rx: 6, ry: 10, rz: 0, s: 1.25, e: 1, ty: -71 },
+    { p: 0.92, rx: 5, ry: -6, rz: 0, s: 1.5, e: 0.1, ty: 80 },
+    { p: 1, rx: 4, ry: 0, rz: 0, s: 1.55, e: 0, ty: 90 },
   ],
   chapters: [
     {

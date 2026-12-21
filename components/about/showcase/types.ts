@@ -20,10 +20,12 @@ export type Layer = {
   back?: ReactNode;
   /** Degrees of spin over the whole scroll (0 = static). */
   spin?: number;
+  /** A real photo drawn as one flat card (no stacked side walls). Positions are in stage px; `lift` is the vertical offset when assembled. */
+  photo?: { src: string; x: number; y: number; w: number; h: number; lift: number };
 };
 
 /** Camera pose at a point in the scroll (p = 0..1). */
-export type Key = { p: number; rx: number; ry: number; rz: number; s: number; e: number };
+export type Key = { p: number; rx: number; ry: number; rz: number; s: number; e: number; ty?: number };
 
 export type Chapter = {
   from: number;
@@ -39,6 +41,8 @@ export type ProductDef = {
   tab: string;
   intro: string;
   layers: Layer[];
+  /** Stage size in px (default 520 x 520). */
+  stage?: { w: number; h: number };
   keys: Key[];
   chapters: Chapter[];
   cta: { label: string; href: string };
