@@ -150,6 +150,22 @@ export function ProductStory({ product }: { product: ProductDef }) {
     };
   }, [chapters, keys, layers, W, H, product.mobileScale]);
 
+  // Clicking a part chip scrolls to the chapter that spotlights it (or the exploded view if none does).
+  const goTo = (id: string) => {
+    const section = sectionRef.current;
+    if (!section) return;
+    let p = 0.32;
+    const idx = chapters.findIndex((c) => c.focus.includes(id));
+    if (idx >= 0) {
+      const from = chapters[idx].from;
+      const to = chapters[idx + 1]?.from ?? 1;
+      p = from + (to - from) * 0.5;
+    }
+    const run = section.getBoundingClientRect().height - (pinRef.current?.clientHeight ?? 0);
+    const top = window.scrollY + section.getBoundingClientRect().top + p * run;
+    window.scrollTo({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+
   // Built once per (layers, slice, near). The chapter highlight (setActive) re-renders this component
   // while scrolling; without this, every re-render rebuilt hundreds of SVG slices and the page stuttered.
   const layerEls = useMemo(
@@ -279,13 +295,17 @@ export function ProductStory({ product }: { product: ProductDef }) {
               {layers.map((l) => {
                 const on = chapters[active]?.focus.includes(l.id);
                 return (
-                  <li
-                    key={l.id}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] transition duration-500 ${
-                      on ? "border-brand bg-brand text-white" : "border-white/10 bg-white/5 text-white/55"
-                    }`}
-                  >
-                    {l.label}
+                  <li key={l.id}>
+                    <button
+                      type="button"
+                      onClick={() => goTo(l.id)}
+                      aria-label={`Show the ${l.label}`}
+                      className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] transition duration-500 hover:border-brand hover:text-white ${
+                        on ? "border-brand bg-brand text-white" : "border-white/10 bg-white/5 text-white/55"
+                      }`}
+                    >
+                      {l.label}
+                    </button>
                   </li>
                 );
               })}
