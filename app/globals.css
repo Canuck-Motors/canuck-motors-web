@@ -590,7 +590,9 @@ html.i18n-pending body {
   opacity: 0;
 }
 html {
-  overflow-x: hidden;
+  /* clip, not hidden: hidden turns <html> into a scroll container, which makes position:sticky
+     (the pinned 3D scroll sections) jitter on iPhone Safari */
+  overflow-x: clip;
   max-width: 100%;
 }
 body {
