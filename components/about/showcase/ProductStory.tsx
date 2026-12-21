@@ -70,6 +70,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const lite = !window.matchMedia("(min-width: 1024px)").matches; // skip costly glow filters on phones
     let fit = 1;
+    const mk = lite ? 0.78 : 1; // a little smaller on phones so the parts stay inside the stage
     const measure = () => {
       setTop();
       fit = Math.min(1, stage.clientWidth / (W + 60), stage.clientHeight / (H + 60));
@@ -96,7 +97,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
 
       const k = pose(keys, p);
       if (rigRef.current) {
-        rigRef.current.style.transform = `translateY(${(k.ty ?? 0).toFixed(1)}px) scale(${(k.s * fit).toFixed(4)}) rotateX(${k.rx.toFixed(2)}deg) rotateY(${k.ry.toFixed(2)}deg) rotateZ(${k.rz.toFixed(2)}deg)`;
+        rigRef.current.style.transform = `translateY(${((k.ty ?? 0) * mk).toFixed(1)}px) scale(${(k.s * fit * mk).toFixed(4)}) rotateX(${k.rx.toFixed(2)}deg) rotateY(${k.ry.toFixed(2)}deg) rotateZ(${k.rz.toFixed(2)}deg)`;
       }
       if (shadowRef.current) {
         shadowRef.current.style.opacity = String(0.25 + 0.35 * (1 - k.e));
@@ -259,7 +260,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
           </div>
 
           {/* 3D stage */}
-          <div ref={stageRef} className="relative min-h-0 [perspective:1800px]">
+          <div ref={stageRef} className="relative min-h-0 overflow-hidden [perspective:1800px]">
             <div
               ref={shadowRef}
               className="pointer-events-none absolute bottom-[8%] left-1/2 h-10 w-[60%] rounded-[50%] bg-black/70 blur-xl lg:blur-2xl"
