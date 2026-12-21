@@ -171,7 +171,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
                     aria-hidden="true"
                     draggable={false}
                     className="pointer-events-none absolute max-w-none select-none lg:[filter:drop-shadow(0_16px_18px_rgba(0,0,0,0.45))]"
-                    style={{ left: ph.x, top: ph.y, width: ph.w, height: ph.h }}
+                    style={{ left: ph.x, top: ph.y, width: ph.w * 2, height: ph.h * 2, transform: "scale(0.5)", transformOrigin: "0 0" }}
                   />
                 </div>
               );
