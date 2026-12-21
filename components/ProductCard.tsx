@@ -43,6 +43,10 @@ export function ProductCard({ product }: ProductCardProps) {
           <div className="absolute left-4 top-4 z-10 rounded-full border border-black/5 bg-white/90 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ink shadow-sm backdrop-blur">
             Canuck Motors
           </div>
+          {/* One fixed-size CM logo on every card. It also covers the logos that are baked into some photo files, which differ in size or are missing. */}
+          <div className="pointer-events-none absolute right-3 top-3 z-10 flex h-[46px] w-[88px] items-center justify-center rounded-2xl border border-black/5 bg-white/95 shadow-sm backdrop-blur">
+            <Image src="/logo/canuck-motors-icon.png" alt="" width={622} height={316} className="h-auto w-[46px]" aria-hidden="true" />
+          </div>
           {main ? (
             <Image
               src={imageUrl(main.path)}

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 const features = [
   {
     title: "High-Performance Impeller",
-    img: "/about/impeller.png",
+    img: "https://images.unsplash.com/photo-1564144236928-03b5bf87f1b4?auto=format&fit=crop&w=1400&q=80",
     points: [
       ["Efficient coolant circulation", "Designed for optimal coolant flow, so your engine runs at the ideal temperature."],
       ["Durable material", "High-quality, corrosion-resistant materials for long-lasting performance."],
@@ -26,7 +26,7 @@ const features = [
   },
   {
     title: "Robust Housing",
-    img: "/about/housing.png",
+    img: "https://images.pexels.com/photos/33559401/pexels-photo-33559401/free-photo-of-mechanic-assembling-engine-block-in-workshop.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1400&h=788",
     points: [
       ["Durability", "High-strength materials such as aluminum or cast iron resist wear and tear."],
       ["Leak-proof design", "Precision-engineered to prevent coolant leaks."],
@@ -37,7 +37,7 @@ const features = [
   },
   {
     title: "Enhanced Bearings",
-    img: "/about/bearing.png",
+    img: "https://images.unsplash.com/photo-1683308743837-e6ba8cdeb60a?auto=format&fit=crop&w=1400&q=80",
     points: [
       ["Smooth operation", "High-quality bearings reduce friction for quiet, smooth running."],
       ["Extended lifespan", "Built for high engine speeds and temperatures."],
@@ -48,7 +48,7 @@ const features = [
   },
   {
     title: "Seal Integrity",
-    img: "/about/waterseal.png",
+    img: "https://images.pexels.com/photos/5158155/pexels-photo-5158155.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1400&h=788",
     points: [
       ["Prevent leaks", "Advanced sealing technology keeps coolant in and contamination out."],
       ["High-temperature resistance", "Seals handle extreme temperatures in all driving conditions."],
@@ -59,7 +59,7 @@ const features = [
   },
   {
     title: "Efficient Heat Dissipation",
-    img: "/about/hx.png",
+    img: "https://images.unsplash.com/photo-1760804462190-82832c8eb582?auto=format&fit=crop&w=1400&q=80",
     points: [
       ["Thermal management", "Efficiently dissipates heat to protect the engine from overheating."],
       ["Consistent performance", "Keeps engine temperature steady for better performance and fuel efficiency."],
@@ -70,7 +70,7 @@ const features = [
   },
   {
     title: "Compatibility",
-    img: "/about/fitting.png",
+    img: "https://images.unsplash.com/photo-1760317890314-e964ffd7e6a6?auto=format&fit=crop&w=1400&q=80",
     points: [
       ["OEM fit", "Designed to meet or exceed original equipment manufacturer specifications."],
       ["Wide range", "Available for various makes and models."],
@@ -138,7 +138,7 @@ export default function AboutProductPage() {
                 className="cm-reveal group overflow-hidden rounded-[26px] border border-black/5 bg-white shadow-[0_14px_40px_rgba(0,0,0,0.06)] transition duration-300 hover:-translate-y-1 hover:border-brand/25"
               >
                 <div className="relative aspect-[16/9] bg-ink">
-                  <Image src={f.img} alt={f.title} fill sizes="(min-width: 768px) 45vw, 100vw" className="object-cover opacity-90 transition duration-500 group-hover:scale-105" />
+                  <Image src={f.img} alt={f.title} fill sizes="(min-width: 768px) 45vw, 100vw" className="object-cover transition duration-500 group-hover:scale-105" />
                 </div>
                 <div className="p-6">
                   <h3 className="text-xl font-black text-ink">{f.title}</h3>

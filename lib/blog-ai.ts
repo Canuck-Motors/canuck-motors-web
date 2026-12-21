@@ -9,7 +9,7 @@ import { extractFaq, sanitizeHtml } from "@/lib/sanitize-html";
 //   1 research  ->  2 tailor  ->  3 humanize  ->  4 save as a draft (admin publishes)
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-const MODEL = process.env.BLOG_MODEL ?? "claude-sonnet-4-5";
+const MODEL = process.env.BLOG_MODEL ?? "claude-sonnet-5-5";
 
 export type BlogMode = "guide" | "news";
 export type Source = { title: string; url: string };

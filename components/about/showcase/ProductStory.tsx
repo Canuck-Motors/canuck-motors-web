@@ -6,7 +6,8 @@ import { ArrowUpRight } from "lucide-react";
 import type { Key, ProductDef } from "./types";
 
 const STAGE = 520; // SVG space and rig size in px
-const SLICE = 2; // px between side-wall slices
+const SLICE = 2; // px between side-wall slices (desktop)
+const SLICE_MOBILE = 8; // coarser on phones: far fewer layers, so Safari does not run out of memory and reload the page
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (t: number) => t * t * (3 - 2 * t);
@@ -36,6 +37,11 @@ export function ProductStory({ product }: { product: ProductDef }) {
   const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = useState(0);
   const [near, setNear] = useState(false);
+  const [slice, setSlice] = useState(SLICE_MOBILE);
+
+  useEffect(() => {
+    setSlice(window.matchMedia("(min-width: 1024px)").matches ? SLICE : SLICE_MOBILE);
+  }, []);
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -60,6 +66,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
     io.observe(section);
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const lite = !window.matchMedia("(min-width: 1024px)").matches; // skip costly glow filters on phones
     let fit = 1;
     const measure = () => {
       setTop();
@@ -117,7 +124,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
         const spin = (layer.spin ?? 0) * ease(clamp(p / 0.92)); // lands upright for the final shot
         el.style.transform = `translateZ(${z.toFixed(2)}px) rotateZ(${spin.toFixed(2)}deg)`;
         el.style.opacity = String(1 - 0.72 * anyFocus * (1 - own));
-        el.style.filter = own > 0.01 ? `drop-shadow(0 0 ${(18 * own).toFixed(1)}px rgba(214,40,40,${(0.75 * own).toFixed(2)}))` : "none";
+        el.style.filter = !lite && own > 0.01 ? `drop-shadow(0 0 ${(18 * own).toFixed(1)}px rgba(214,40,40,${(0.75 * own).toFixed(2)}))` : "none";
       });
 
       let ch = 0;
@@ -180,30 +187,30 @@ export function ProductStory({ product }: { product: ProductDef }) {
           <div ref={stageRef} className="relative min-h-0 [perspective:1800px]">
             <div
               ref={shadowRef}
-              className="pointer-events-none absolute bottom-[8%] left-1/2 h-10 w-[60%] rounded-[50%] bg-black/70 blur-2xl"
+              className="pointer-events-none absolute bottom-[8%] left-1/2 h-10 w-[60%] rounded-[50%] bg-black/70 blur-xl lg:blur-2xl"
             />
-            <div ref={glowRef} className="pointer-events-none absolute inset-0 z-10 mix-blend-soft-light" />
+            <div ref={glowRef} className="pointer-events-none absolute inset-0 z-10 hidden mix-blend-soft-light lg:block" />
             <div
               ref={rigRef}
               className="absolute left-1/2 top-1/2 [transform-style:preserve-3d]"
               style={{ width: STAGE, height: STAGE, marginLeft: -STAGE / 2, marginTop: -STAGE / 2 }}
             >
               {layers.map((layer, i) => {
-                const slices = Math.max(1, Math.round(layer.thickness / SLICE));
+                const slices = Math.max(1, Math.round(layer.thickness / slice));
                 return (
                   <div
                     key={layer.id}
                     ref={(el) => {
                       layerRefs.current[i] = el;
                     }}
-                    className="absolute inset-0 transition-[filter] [transform-style:preserve-3d] will-change-transform"
+                    className="absolute inset-0 [transform-style:preserve-3d] lg:transition-[filter]"
                   >
                     {Array.from({ length: slices }, (_, s) => (
                       <svg
                         key={s}
                         viewBox={`0 0 ${STAGE} ${STAGE}`}
                         className="absolute inset-0 h-full w-full"
-                        style={{ transform: `translateZ(${-(s + 1) * SLICE}px)` }}
+                        style={{ transform: `translateZ(${-(s + 1) * slice}px)` }}
                         aria-hidden="true"
                       >
                         {layer.outline.map((d, j) => (
@@ -221,7 +228,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
                       <svg
                         viewBox={`0 0 ${STAGE} ${STAGE}`}
                         className="absolute inset-0 h-full w-full [backface-visibility:hidden]"
-                        style={{ transform: `translateZ(${-(slices + 1) * SLICE}px) rotateY(180deg)` }}
+                        style={{ transform: `translateZ(${-(slices + 1) * slice}px) rotateY(180deg)` }}
                         aria-hidden="true"
                       >
                         {near ? layer.back : null}

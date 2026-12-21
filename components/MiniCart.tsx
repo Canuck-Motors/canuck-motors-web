@@ -9,7 +9,7 @@ import { removeCartItem, updateCartQuantity } from "@/app/cart/actions";
 
 export const CART_ADDED_EVENT = "cm-cart-added";
 
-// Slide-in cart. Opens after "Add to Cart" so the customer keeps browsing instead of jumping to /cart.
+// Slide-in cart panel (no longer opens by itself after "Add to Cart").
 export default function MiniCart() {
   const [open, setOpen] = useState(false);
   const [cart, setCart] = useState<MiniCartData | null>(null);
@@ -29,10 +29,10 @@ export default function MiniCart() {
   }, []);
 
   useEffect(() => {
+    // Adding to the cart refreshes the cart data but does NOT slide the panel open (removed on request).
+    // The header cart badge listens to the same event.
     const onAdded = () => {
       setError(null);
-      setOpen(true);
-      setLoading(true);
       load();
     };
     window.addEventListener(CART_ADDED_EVENT, onAdded);

@@ -137,15 +137,17 @@ export default function ProductGallery({
               className={`cm-photo object-contain p-2 ${plain ? "cm-photo-plain" : ""}`}
             />
             {hover && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 hidden bg-white bg-no-repeat md:block"
-                style={{
-                  backgroundImage: `url("${images[active].url}")`,
-                  backgroundSize: "230%",
-                  backgroundPosition: `${hover.x}% ${hover.y}%`,
-                }}
-              />
+              <span aria-hidden="true" className="cm-photo-stage pointer-events-none absolute inset-0 isolate hidden md:block">
+                {/* Same backdrop and same colour treatment as the normal photo, so zooming doesn't change the colours */}
+                <span
+                  className={`cm-photo absolute inset-0 bg-no-repeat ${plain ? "cm-photo-plain" : ""}`}
+                  style={{
+                    backgroundImage: `url("${images[active].url}")`,
+                    backgroundSize: "230%",
+                    backgroundPosition: `${hover.x}% ${hover.y}%`,
+                  }}
+                />
+              </span>
             )}
             <span className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-full bg-ink/80 px-3 py-1.5 text-xs font-bold text-white opacity-90 transition group-hover:bg-brand">
               <ZoomIn className="h-4 w-4" /> <span className="md:hidden">Tap to zoom</span><span className="hidden md:inline">Hover to zoom, click for full size</span>
@@ -234,7 +236,7 @@ export default function ProductGallery({
                   setZoomed((z) => !z);
                 }}
                 style={{ transform: zoomed ? "scale(2.6)" : "scale(1)", transformOrigin: `${origin.x}% ${origin.y}%` }}
-                className={`h-full w-full select-none object-contain transition-transform duration-200 ${
+                className={`cm-photo-lightbox ${plain ? "cm-photo-plain" : ""} h-full w-full select-none object-contain transition-transform duration-200 ${
                   zoomed ? "cursor-zoom-out" : "cursor-zoom-in"
                 }`}
               />
