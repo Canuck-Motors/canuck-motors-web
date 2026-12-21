@@ -70,7 +70,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const lite = !window.matchMedia("(min-width: 1024px)").matches; // skip costly glow filters on phones
     let fit = 1;
-    const mk = lite ? 0.78 : 1; // a little smaller on phones so the parts stay inside the stage
+    const mk = lite ? (product.mobileScale ?? 0.95) : 1; // a little smaller on phones so the parts stay inside the stage
     const measure = () => {
       setTop();
       fit = Math.min(1, stage.clientWidth / (W + 60), stage.clientHeight / (H + 60));
@@ -97,7 +97,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
 
       const k = pose(keys, p);
       if (rigRef.current) {
-        rigRef.current.style.transform = `translateY(${((k.ty ?? 0) * mk).toFixed(1)}px) scale(${(k.s * fit * mk).toFixed(4)}) rotateX(${k.rx.toFixed(2)}deg) rotateY(${k.ry.toFixed(2)}deg) rotateZ(${k.rz.toFixed(2)}deg)`;
+        rigRef.current.style.transform = `translateY(${((k.ty ?? 0) * fit * mk).toFixed(1)}px) scale(${(k.s * fit * mk).toFixed(4)}) rotateX(${k.rx.toFixed(2)}deg) rotateY(${k.ry.toFixed(2)}deg) rotateZ(${k.rz.toFixed(2)}deg)`;
       }
       if (shadowRef.current) {
         shadowRef.current.style.opacity = String(0.25 + 0.35 * (1 - k.e));
@@ -148,7 +148,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
       io.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [chapters, keys, layers, W, H]);
+  }, [chapters, keys, layers, W, H, product.mobileScale]);
 
   // Built once per (layers, slice, near). The chapter highlight (setActive) re-renders this component
   // while scrolling; without this, every re-render rebuilt hundreds of SVG slices and the page stuttered.

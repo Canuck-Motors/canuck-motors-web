@@ -41,6 +41,8 @@ export type ProductDef = {
   tab: string;
   intro: string;
   layers: Layer[];
+  /** Extra scale on phones (default 0.95), for wide parts. */
+  mobileScale?: number;
   /** Stage size in px (default 520 x 520). */
   stage?: { w: number; h: number };
   keys: Key[];

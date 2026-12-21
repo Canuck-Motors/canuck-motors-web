@@ -43,6 +43,7 @@ export const brakePad: ProductDef = {
   intro:
     "A brake pad looks simple, but every stop depends on what is inside it. Scroll to take a CM ceramic brake pad apart, layer by layer, and see how each part does its job.",
   stage: { w: STAGE_W, h: STAGE_H },
+  mobileScale: 0.8,
   layers,
   keys: [
     { p: 0, rx: 10, ry: -14, rz: 0, s: 1.35, e: 0, ty: -215 },
