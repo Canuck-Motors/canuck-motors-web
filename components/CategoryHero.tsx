@@ -11,6 +11,7 @@ import path from "node:path";
 
 const SHOOTS: Record<string, string[]> = {
   "disc-brake-pad-set": ["/categories/brake-pads/hero-1.webp", "/categories/brake-pads/hero-2.webp", "/categories/brake-pads/hero-3.webp"],
+  "engine-water-pump": ["/categories/water-pump/hero-1.webp", "/categories/water-pump/hero-2.webp", "/categories/water-pump/hero-3.webp"],
 };
 
 const TAGLINES: Record<string, string> = {
