@@ -44,8 +44,8 @@ export function ProductCard({ product }: ProductCardProps) {
             Canuck Motors
           </div>
           {/* One fixed-size CM logo on every card. It also covers the logos that are baked into some photo files, which differ in size or are missing. */}
-          <div className="pointer-events-none absolute right-3 top-3 z-10 flex h-[46px] w-[88px] items-center justify-center rounded-2xl border border-black/5 bg-white/95 shadow-sm backdrop-blur">
-            <Image src="/logo/canuck-motors-icon.png" alt="" width={622} height={316} className="h-auto w-[46px]" aria-hidden="true" />
+          <div className="pointer-events-none absolute right-2 top-2 z-10 flex h-[30px] w-[58px] items-center justify-center rounded-xl md:right-3 md:top-3 md:h-[46px] md:w-[88px] md:rounded-2xl border border-black/5 bg-white/95 shadow-sm backdrop-blur">
+            <Image src="/logo/canuck-motors-icon.png" alt="" width={622} height={316} className="h-auto w-[30px] md:w-[46px]" aria-hidden="true" />
           </div>
           {main ? (
             <Image
