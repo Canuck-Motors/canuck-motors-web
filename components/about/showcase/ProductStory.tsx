@@ -73,7 +73,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
     const mk = lite ? (product.mobileScale ?? 0.95) : 1; // a little smaller on phones so the parts stay inside the stage
     const measure = () => {
       setTop();
-      fit = Math.min(1, stage.clientWidth / (W + 60), stage.clientHeight / (H + 60));
+      fit = Math.min(product.fit?.max ?? 1, stage.clientWidth / ((product.fit?.w ?? W) + 60), stage.clientHeight / ((product.fit?.h ?? H) + 60));
     };
     measure();
     window.addEventListener("resize", measure);
@@ -148,7 +148,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
       io.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [chapters, keys, layers, W, H, product.mobileScale]);
+  }, [chapters, keys, layers, W, H, product.mobileScale, product.fit]);
 
   // Clicking a part chip scrolls to the chapter that spotlights it (or the exploded view if none does).
   const goTo = (id: string) => {

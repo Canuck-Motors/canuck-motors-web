@@ -41,6 +41,8 @@ export type ProductDef = {
   tab: string;
   intro: string;
   layers: Layer[];
+  /** Size used to fit the rig into its box (default: the stage size), and the largest zoom-in allowed. */
+  fit?: { w: number; h: number; max?: number };
   /** Extra scale on phones (default 0.95), for wide parts. */
   mobileScale?: number;
   /** Stage size in px (default 520 x 520). */
