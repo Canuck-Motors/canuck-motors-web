@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import type { Key, ProductDef } from "./types";
 
 const STAGE = 520; // SVG space and rig size in px
 const SLICE = 2; // px between side-wall slices (desktop)
-const SLICE_MOBILE = 8; // coarser on phones: far fewer layers, so Safari does not run out of memory and reload the page
+const SLICE_MOBILE = 10; // coarser on phones: far fewer layers, so Safari does not run out of memory and reload the page
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (t: number) => t * t * (3 - 2 * t);
@@ -145,6 +145,55 @@ export function ProductStory({ product }: { product: ProductDef }) {
     };
   }, [chapters, keys, layers]);
 
+  // Built once per (layers, slice, near). The chapter highlight (setActive) re-renders this component
+  // while scrolling; without this, every re-render rebuilt hundreds of SVG slices and the page stuttered.
+  const layerEls = useMemo(
+    () =>
+          layers.map((layer, i) => {
+            const slices = Math.max(1, Math.round(layer.thickness / slice));
+            return (
+              <div
+                key={layer.id}
+                ref={(el) => {
+                  layerRefs.current[i] = el;
+                }}
+                className="absolute inset-0 [transform-style:preserve-3d] lg:transition-[filter]"
+              >
+                {Array.from({ length: slices }, (_, s) => (
+                  <svg
+                    key={s}
+                    viewBox={`0 0 ${STAGE} ${STAGE}`}
+                    className="absolute inset-0 h-full w-full"
+                    style={{ transform: `translateZ(${-(s + 1) * slice}px)` }}
+                    aria-hidden="true"
+                  >
+                    {layer.outline.map((d, j) => (
+                      <path key={j} d={d} fill={layer.edge} fillRule="evenodd" />
+                    ))}
+                    {layer.outline.map((d, j) => (
+                      <path key={`d${j}`} d={d} fill="#000" fillOpacity={(0.12 + 0.5 * ((s + 1) / slices)).toFixed(2)} fillRule="evenodd" />
+                    ))}
+                  </svg>
+                ))}
+                <svg viewBox={`0 0 ${STAGE} ${STAGE}`} className="absolute inset-0 h-full w-full [backface-visibility:hidden]" aria-hidden="true">
+                  {near ? layer.face : null}
+                </svg>
+                {layer.back && (
+                  <svg
+                    viewBox={`0 0 ${STAGE} ${STAGE}`}
+                    className="absolute inset-0 h-full w-full [backface-visibility:hidden]"
+                    style={{ transform: `translateZ(${-(slices + 1) * slice}px) rotateY(180deg)` }}
+                    aria-hidden="true"
+                  >
+                    {near ? layer.back : null}
+                  </svg>
+                )}
+              </div>
+            );
+          }),
+    [layers, slice, near],
+  );
+
   return (
     <section ref={sectionRef} className="relative h-[460vh] bg-ink text-white md:h-[620vh]" aria-label={`${product.tab}: inside view`}>
       <div ref={pinRef} className="sticky top-[var(--cm-top,72px)] h-[calc(100svh-var(--cm-top,72px))] overflow-hidden">
@@ -192,51 +241,10 @@ export function ProductStory({ product }: { product: ProductDef }) {
             <div ref={glowRef} className="pointer-events-none absolute inset-0 z-10 hidden mix-blend-soft-light lg:block" />
             <div
               ref={rigRef}
-              className="absolute left-1/2 top-1/2 [transform-style:preserve-3d]"
+              className="absolute left-1/2 top-1/2 [transform-style:preserve-3d] will-change-transform"
               style={{ width: STAGE, height: STAGE, marginLeft: -STAGE / 2, marginTop: -STAGE / 2 }}
             >
-              {layers.map((layer, i) => {
-                const slices = Math.max(1, Math.round(layer.thickness / slice));
-                return (
-                  <div
-                    key={layer.id}
-                    ref={(el) => {
-                      layerRefs.current[i] = el;
-                    }}
-                    className="absolute inset-0 [transform-style:preserve-3d] lg:transition-[filter]"
-                  >
-                    {Array.from({ length: slices }, (_, s) => (
-                      <svg
-                        key={s}
-                        viewBox={`0 0 ${STAGE} ${STAGE}`}
-                        className="absolute inset-0 h-full w-full"
-                        style={{ transform: `translateZ(${-(s + 1) * slice}px)` }}
-                        aria-hidden="true"
-                      >
-                        {layer.outline.map((d, j) => (
-                          <path key={j} d={d} fill={layer.edge} fillRule="evenodd" />
-                        ))}
-                        {layer.outline.map((d, j) => (
-                          <path key={`d${j}`} d={d} fill="#000" fillOpacity={(0.12 + 0.5 * ((s + 1) / slices)).toFixed(2)} fillRule="evenodd" />
-                        ))}
-                      </svg>
-                    ))}
-                    <svg viewBox={`0 0 ${STAGE} ${STAGE}`} className="absolute inset-0 h-full w-full [backface-visibility:hidden]" aria-hidden="true">
-                      {near ? layer.face : null}
-                    </svg>
-                    {layer.back && (
-                      <svg
-                        viewBox={`0 0 ${STAGE} ${STAGE}`}
-                        className="absolute inset-0 h-full w-full [backface-visibility:hidden]"
-                        style={{ transform: `translateZ(${-(slices + 1) * slice}px) rotateY(180deg)` }}
-                        aria-hidden="true"
-                      >
-                        {near ? layer.back : null}
-                      </svg>
-                    )}
-                  </div>
-                );
-              })}
+              {layerEls}
             </div>
 
             {/* Part legend */}
