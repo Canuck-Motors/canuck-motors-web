@@ -184,8 +184,10 @@ export default function Header() {
           <Image
             src="/logo/Canuck-Motors.png"
             alt="Canuck Motors"
-            width={110}
-            height={46}
+            width={1402}
+            height={316}
+            sizes="(min-width: 768px) 200px, 180px"
+            quality={95}
             priority
             className="-ml-1 h-10 w-auto md:h-11"
           />
