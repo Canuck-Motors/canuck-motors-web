@@ -116,7 +116,7 @@ MODE: <guide or news>
 TOPIC: <working article topic, one line>
 VEHICLE: <make | model if the topic is about ONE specific vehicle, e.g. "Ford | Mustang" or "Ford | F-150"; otherwise "none">
 PART: <the part in 1-3 words, e.g. "water pump", "brake pad", or "none">
-PHOTO: <2-3 word stock-photo search for a photo of a CAR or TRUCK (never a part by itself). If the topic names a vehicle, use ONLY the vehicle (e.g. "ford mustang", "ford f-150 truck"), never the part. Otherwise a general vehicle or garage scene such as "car engine bay" or "mechanic garage">
+PHOTO: <2-4 word stock-photo search for a photo that clearly SHOWS a CAR, TRUCK or VAN (never a part by itself, never scenery). If the topic names a vehicle, use ONLY the vehicle and its body type (e.g. "ford mustang car", "ford f-150 truck", "dodge grand caravan minivan"), never the part. Otherwise a general vehicle or garage scene such as "car engine bay" or "mechanic garage">
 NOTES:
 <concise bullet notes: verified facts, numbers, dates, what readers ask, common mistakes. Note which source each fact came from (for checking only). If you are unsure of a fact, leave it out.>`;
 
@@ -130,26 +130,39 @@ NOTES:
 
   const topic = (res.text.match(/^TOPIC:\s*(.+)$/im)?.[1] ?? topicHint ?? "").trim();
 
-  let photoQuery = (res.text.match(/^PHOTO:\s*(.+)$/im)?.[1] ?? topic).trim();
-  // Winter topics: look for the vehicle in snow
-  if (/\b(winter|snow|cold|ice|icy|salt|frost)\b/i.test(`${topic} ${topicHint}`) && !/\bsnow/i.test(photoQuery)) photoQuery += " snow";
+  const photoQuery = (res.text.match(/^PHOTO:\s*(.+)$/im)?.[1] ?? topic).trim();
+  const vehLine = (res.text.match(/^VEHICLE:\s*(.+)$/im)?.[1] ?? "none").trim();
+  const [vMk, vMd] = /^none$/i.test(vehLine) ? ["", ""] : vehLine.split("|").map((x) => x.trim());
+  const winter = /\b(winter|snow|cold|ice|icy|salt|frost)\b/i.test(`${topic} ${topicHint}`);
   const { data: usedRows } = await createAdminClient().from("blog_posts").select("photos");
   const used = new Set<string>();
   for (const row of (usedRows ?? []) as { photos?: { url: string }[] | null }[]) for (const ph of row.photos ?? []) used.add(ph.url);
-  // Always aim for 3 photos (start, middle, end of the article). If the exact search gives fewer, widen it step by step.
-  const words = photoQuery.split(/\s+/).filter(Boolean);
-  const attempts = [photoQuery, words.slice(0, 2).join(" "), words[0] ?? "", "car garage", "auto repair"].filter((q, i, all) => q && all.indexOf(q) === i);
+  // 3 photos (start, middle, end). Every search keeps only pictures whose description mentions a car, truck, van or garage,
+  // and the fallbacks stay on cars (never a single loose word, which gave ducks and forests).
+  const vehicle = [vMk, vMd].filter(Boolean).join(" ");
+  const attempts = [
+    photoQuery,
+    vehicle,
+    vehicle && winter ? `${vehicle} winter` : "",
+    vMk ? `${vMk} car` : "",
+    winter ? "car in snow winter" : "",
+    "car on road",
+    "mechanic garage",
+    "car engine bay",
+    "auto repair shop",
+    "car maintenance",
+  ].filter((q, i, all) => q && all.indexOf(q) === i);
   let photos: StockPhoto[] = [];
   let photoNote = "";
   for (const q of attempts) {
-    const got = await searchStockPhotos(q, 3 - photos.length, new Set([...used, ...photos.map((p) => p.url)]));
+    const got = await searchStockPhotos(q, 3 - photos.length, new Set([...used, ...photos.map((p) => p.url)]), true);
     photos = [...photos, ...got.photos];
     if (!photos.length) photoNote = got.note;
     if (photos.length >= 3) break;
   }
-  // Last resort: reuse a photo from an older article rather than publish with fewer than 3.
+  // Last resort: reuse a car photo from an older article rather than publish with fewer than 3.
   if (photos.length < 3) {
-    const got = await searchStockPhotos(photoQuery, 3, new Set(photos.map((p) => p.url)));
+    const got = await searchStockPhotos(photoQuery, 3, new Set(photos.map((p) => p.url)), true);
     for (const p of got.photos) if (photos.length < 3 && !photos.some((x) => x.url === p.url)) photos.push(p);
   }
   const found_mode = /^MODE:\s*news/im.test(res.text) ? "news" : "guide";

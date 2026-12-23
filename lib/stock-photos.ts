@@ -6,6 +6,7 @@ export type StockPhoto = {
   credit: string;
   creditUrl: string;
   pageUrl: string;
+  alt?: string; // photo description, used to keep only pictures that really show a vehicle
   track?: string; // Unsplash asks us to ping this when a photo is used
 };
 
@@ -20,7 +21,7 @@ async function unsplash(query: string): Promise<StockPhoto[]> {
   );
   if (!res.ok) throw new Error(`Unsplash answered ${res.status} (${res.status === 401 ? "the key is wrong: use the Access Key, not the Secret Key" : res.status === 403 ? "request limit reached" : "unexpected error"})`);
   const json = (await res.json()) as {
-    results?: { urls: { regular: string }; user: { name: string; links: { html: string } }; links: { html: string; download_location: string } }[];
+    results?: { alt_description?: string | null; description?: string | null; urls: { regular: string }; user: { name: string; links: { html: string } }; links: { html: string; download_location: string } }[];
   };
   return (json.results ?? []).map((r) => ({
     url: r.urls.regular,
@@ -28,6 +29,7 @@ async function unsplash(query: string): Promise<StockPhoto[]> {
     credit: r.user.name,
     creditUrl: `${r.user.links.html}?${UTM}`,
     pageUrl: `${r.links.html}?${UTM}`,
+    alt: `${r.alt_description ?? ""} ${r.description ?? ""}`.trim(),
     track: r.links.download_location,
   }));
 }
@@ -41,7 +43,7 @@ async function pexels(query: string): Promise<StockPhoto[]> {
   );
   if (!res.ok) throw new Error(`Pexels answered ${res.status}`);
   const json = (await res.json()) as {
-    photos?: { url: string; photographer: string; photographer_url: string; src: { large2x: string } }[];
+    photos?: { alt?: string; url: string; photographer: string; photographer_url: string; src: { large2x: string } }[];
   };
   return (json.photos ?? []).map((p) => ({
     url: p.src.large2x,
@@ -49,10 +51,14 @@ async function pexels(query: string): Promise<StockPhoto[]> {
     credit: p.photographer,
     creditUrl: p.photographer_url,
     pageUrl: p.url,
+    alt: p.alt ?? "",
   }));
 }
 
-export async function searchStockPhotos(query: string, max = 3, exclude: Set<string> = new Set()): Promise<{ photos: StockPhoto[]; note: string }> {
+// Words that show a picture is really about cars (checked against the photo's description)
+const CAR_WORDS = /\b(car|cars|truck|trucks|van|minivan|suv|vehicle|vehicles|sedan|pickup|automotive|auto|mechanic|garage|engine|tire|tires|wheel|wheels|brake|brakes|dealership|jeep|ford|toyota|honda|dodge|chevrolet|bmw|audi|tesla|subaru|mustang)\b/i;
+
+export async function searchStockPhotos(query: string, max = 3, exclude: Set<string> = new Set(), carOnly = false): Promise<{ photos: StockPhoto[]; note: string }> {
   if (!query.trim()) return { photos: [], note: "No photo search words." };
   const notes: string[] = [];
   const grab = (p: Promise<StockPhoto[]>, name: string) =>
@@ -66,7 +72,7 @@ export async function searchStockPhotos(query: string, max = 3, exclude: Set<str
   const [a0, b0] = await Promise.all([grab(unsplash(query), "Unsplash"), grab(pexels(query), "Pexels")]);
   // never reuse a photo another article already uses; shuffle the best matches so repeat topics get different pictures
   const fresh = (list: StockPhoto[]) => {
-    const unused = list.filter((p) => !exclude.has(p.url));
+    const unused = list.filter((p) => !exclude.has(p.url) && (!carOnly || CAR_WORDS.test(p.alt ?? "")));
     const top = unused.slice(0, 10);
     for (let i = top.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
