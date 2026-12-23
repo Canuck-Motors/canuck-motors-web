@@ -83,7 +83,7 @@ const SLIDE_MS = 900;
 function HeroVideo() {
   const [clips, setClips] = useState(HERO_CLIPS.wide);
   const videos = useRef<(HTMLVideoElement | null)[]>([null, null]);
-  const [pos, setPos] = useState([0, 100]); // translateX in % for each clip
+  const [pos, setPos] = useState([0, 101]); // translateX in % for each clip
   const [still, setStill] = useState<number | null>(null); // clip that is jumping back to the right without animation
   const active = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -138,7 +138,7 @@ function HeroVideo() {
     }
     setPos((p) => {
       const n = [...p];
-      n[i] = -100; // out to the left
+      n[i] = -101; // out to the left
       n[j] = 0; // in from the right
       return n;
     });
@@ -148,7 +148,7 @@ function HeroVideo() {
       setStill(i);
       setPos((p) => {
         const n = [...p];
-        n[i] = 100;
+        n[i] = 101;
         return n;
       });
       const v = videos.current[i];
@@ -165,7 +165,7 @@ function HeroVideo() {
       {clips.map((src, i) => (
         <div
           key={`${src}-${i}`}
-          className="absolute inset-0"
+          className="absolute inset-0 overflow-hidden"
           style={{
             transform: `translate3d(${pos[i]}%, 0, 0)`,
             transition: still === i ? "none" : `transform ${SLIDE_MS}ms cubic-bezier(0.77, 0, 0.18, 1)`,
