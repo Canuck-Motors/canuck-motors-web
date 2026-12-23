@@ -50,15 +50,11 @@ function cleanProducts(html: string) {
     .replace(/<a\s+[^>]*href="\/product\/[^"]*"[^>]*>([\s\S]*?)<\/a>/gi, "$1");
 }
 
-// Puts stock vehicle photos into the text: one after the quick-answer box, one in the middle.
-function splitForPhotos(body: string, extra: number) {
-  const first = body.search(/<\/blockquote>/i);
-  let head = first >= 0 ? body.slice(0, first + 13) : "";
-  let rest = first >= 0 ? body.slice(first + 13) : body;
-  if (extra < 2) return { head, mid: rest, tail: "" };
-  const h2s = [...rest.matchAll(/<h2(?![^>]*id="faq")/gi)].map((m) => m.index ?? 0);
+// Cuts the article at its middle heading so a photo can sit at the start, in the middle and at the end.
+function splitInHalf(body: string) {
+  const h2s = [...body.matchAll(/<h2(?![^>]*id="faq")/gi)].map((m) => m.index ?? 0);
   const at = h2s.length >= 2 ? h2s[Math.floor(h2s.length / 2)] : -1;
-  return at > 0 ? { head, mid: rest.slice(0, at), tail: rest.slice(at) } : { head, mid: rest, tail: "" };
+  return at > 0 ? { first: body.slice(0, at), second: body.slice(at) } : { first: body, second: "" };
 }
 
 async function readBody(slug: string) {
@@ -77,10 +73,10 @@ export default async function BlogPostPage({ params }: PageProps) {
   if (!rawBody) notFound();
   const body = post.bodyHtml ? cleanProducts(rawBody) : rawBody;
 
-  // Stock vehicle photos: first is the banner, the next two sit inside the text
+  // Stock vehicle photos: the first also dims behind the title; up to three sit in the article (start, middle, end)
   const heroPhoto = post.photos?.[0];
-  const inlinePhotos = (post.photos ?? []).slice(1, 3);
-  const parts = post.bodyHtml && inlinePhotos.length > 0 ? splitForPhotos(body, inlinePhotos.length) : null;
+  const articlePhotos = post.bodyHtml ? (post.photos ?? []).slice(0, 3) : [];
+  const halves = articlePhotos.length > 0 ? splitInHalf(body) : null;
   const photoFigure = (ph: { url: string }) => (
     <figure className="my-8 overflow-hidden rounded-3xl border border-black/5 bg-ink shadow-[0_18px_40px_rgba(0,0,0,0.2)]">
       <div className="relative aspect-[16/9]">
@@ -170,13 +166,13 @@ export default async function BlogPostPage({ params }: PageProps) {
 
       <div className="cm-container py-12 md:py-16">
         <article className="mx-auto max-w-3xl rounded-[28px] border border-black/5 bg-white p-6 shadow-[0_14px_40px_rgba(0,0,0,0.06)] md:p-10">
-          {parts ? (
+          {halves ? (
             <>
-              <div className={bodyClass} dangerouslySetInnerHTML={{ __html: parts.head }} />
-              {inlinePhotos[0] && photoFigure(inlinePhotos[0])}
-              <div className={`${bodyClass} mt-5`} dangerouslySetInnerHTML={{ __html: parts.mid }} />
-              {parts.tail && inlinePhotos[1] && photoFigure(inlinePhotos[1])}
-              {parts.tail && <div className={`${bodyClass} mt-5`} dangerouslySetInnerHTML={{ __html: parts.tail }} />}
+              {articlePhotos[0] && photoFigure(articlePhotos[0])}
+              <div className={bodyClass} dangerouslySetInnerHTML={{ __html: halves.first }} />
+              {articlePhotos[1] && photoFigure(articlePhotos[1])}
+              {halves.second && <div className={bodyClass} dangerouslySetInnerHTML={{ __html: halves.second }} />}
+              {articlePhotos[2] && photoFigure(articlePhotos[2])}
             </>
           ) : (
             <div className={bodyClass} dangerouslySetInnerHTML={{ __html: body }} />
