@@ -63,6 +63,7 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
   // Generation runs on the server in the background. This page only starts it and then asks how it is going,
   // so switching tabs, locking the phone or taking a call does not stop it. A dropped check is just tried again.
   const JOB_KEY = "cm-blog-job";
+  const topicRef = useRef<HTMLInputElement>(null);
   const runId = useRef(0); // bumped by Stop and by every new watch, so an old checker quietly ends
 
   const finish = useCallback(
@@ -163,6 +164,13 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
     setMsg("Stopped. Fix the topic and press Generate again.");
   }
 
+  // Stop, then jump into the topic box so the spelling can be fixed.
+  async function editTopic() {
+    await stop();
+    setMsg("Stopped. Change the topic below, then press Generate new blog.");
+    setTimeout(() => topicRef.current?.focus(), 50);
+  }
+
   async function generate() {
     setRunning(true);
     setError("");
@@ -202,6 +210,7 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
           <label className="text-sm font-semibold text-ink">
             What should the blog be about?
             <input
+              ref={topicRef}
               value={topic}
               disabled={running}
               onChange={(e) => setTopic(e.target.value)}
@@ -211,10 +220,15 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
             />
           </label>
           {running ? (
-            <button type="button" onClick={stop} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border-2 border-red-600 px-6 py-3 text-sm font-bold text-red-700 transition hover:bg-red-50">
-              <XCircle className="h-4 w-4" />
-              Stop
-            </button>
+            <div className="flex gap-2">
+              <button type="button" onClick={editTopic} className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full border-2 border-ink/20 px-5 py-3 text-sm font-bold text-ink transition hover:bg-ink/5">
+                Edit topic
+              </button>
+              <button type="button" onClick={stop} className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full border-2 border-red-600 px-5 py-3 text-sm font-bold text-red-700 transition hover:bg-red-50">
+                <XCircle className="h-4 w-4" />
+                Stop
+              </button>
+            </div>
           ) : (
             <button type="button" onClick={generate} disabled={!topic.trim()} className="cm-button-primary inline-flex items-center justify-center gap-2 disabled:opacity-60">
               <Sparkles className="h-4 w-4" />
