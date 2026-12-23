@@ -116,7 +116,7 @@ MODE: <guide or news>
 TOPIC: <working article topic, one line>
 VEHICLE: <make | model if the topic is about ONE specific vehicle, e.g. "Ford | Mustang" or "Ford | F-150"; otherwise "none">
 PART: <the part in 1-3 words, e.g. "water pump", "brake pad", or "none">
-PHOTO: <2-4 word stock-photo search for a photo that clearly SHOWS a CAR, TRUCK or VAN (never a part by itself, never scenery). If the topic names a vehicle, use ONLY the vehicle and its body type (e.g. "ford mustang car", "ford f-150 truck", "dodge grand caravan minivan"), never the part. Otherwise a general vehicle or garage scene such as "car engine bay" or "mechanic garage">
+PHOTO: <2-4 word stock-photo search for a photo that clearly SHOWS a CAR, TRUCK or VAN (a whole vehicle seen from outside, never a close-up, badge, dashboard or part, never scenery). If the topic names a vehicle, use ONLY the vehicle and its body type (e.g. "ford mustang car", "ford f-150 truck", "dodge grand caravan minivan"), never the part. Otherwise a general vehicle or garage scene such as "car engine bay" or "mechanic garage">
 NOTES:
 <concise bullet notes: verified facts, numbers, dates, what readers ask, common mistakes. Note which source each fact came from (for checking only). If you are unsure of a fact, leave it out.>`;
 
@@ -142,15 +142,17 @@ NOTES:
   const vehicle = [vMk, vMd].filter(Boolean).join(" ");
   const attempts = [
     photoQuery,
+    vehicle ? `${vehicle} car` : "",
     vehicle,
     vehicle && winter ? `${vehicle} winter` : "",
     vMk ? `${vMk} car` : "",
-    winter ? "car in snow winter" : "",
-    "car on road",
-    "mechanic garage",
-    "car engine bay",
-    "auto repair shop",
-    "car maintenance",
+    winter ? "car driving in snow" : "",
+    "family car on road",
+    "minivan on road",
+    "suv on road",
+    "pickup truck on road",
+    "car driving highway",
+    "sedan parked street",
   ].filter((q, i, all) => q && all.indexOf(q) === i);
   let photos: StockPhoto[] = [];
   let photoNote = "";

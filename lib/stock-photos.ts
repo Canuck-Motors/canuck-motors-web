@@ -56,7 +56,9 @@ async function pexels(query: string): Promise<StockPhoto[]> {
 }
 
 // Words that show a picture is really about cars (checked against the photo's description)
-const CAR_WORDS = /\b(car|cars|truck|trucks|van|minivan|suv|vehicle|vehicles|sedan|pickup|automotive|auto|mechanic|garage|engine|tire|tires|wheel|wheels|brake|brakes|dealership|jeep|ford|toyota|honda|dodge|chevrolet|bmw|audi|tesla|subaru|mustang)\b/i;
+const CAR_WORDS = /\b(car|cars|truck|trucks|van|vans|minivan|suv|vehicle|vehicles|sedan|pickup|hatchback|coupe|wagon|crossover)\b/i;
+// Close-ups of a badge, dashboard or grille do not show "the car", so they are dropped
+const CLOSEUP_WORDS = /\b(logo|badge|emblem|steering|dashboard|dash|interior|cockpit|grille|grill|headlight|taillight|hood ornament|detail|close-up|closeup|macro|letters|lettering|text|sign|keys?|wheel|tire|tires|speedometer|seat|seats|gear|shifter|engine|mechanic|garage|workshop|toy|model)\b/i;
 
 export async function searchStockPhotos(query: string, max = 3, exclude: Set<string> = new Set(), carOnly = false): Promise<{ photos: StockPhoto[]; note: string }> {
   if (!query.trim()) return { photos: [], note: "No photo search words." };
@@ -72,7 +74,7 @@ export async function searchStockPhotos(query: string, max = 3, exclude: Set<str
   const [a0, b0] = await Promise.all([grab(unsplash(query), "Unsplash"), grab(pexels(query), "Pexels")]);
   // never reuse a photo another article already uses; shuffle the best matches so repeat topics get different pictures
   const fresh = (list: StockPhoto[]) => {
-    const unused = list.filter((p) => !exclude.has(p.url) && (!carOnly || CAR_WORDS.test(p.alt ?? "")));
+    const unused = list.filter((p) => !exclude.has(p.url) && (!carOnly || (CAR_WORDS.test(p.alt ?? "") && !CLOSEUP_WORDS.test(p.alt ?? ""))));
     const top = unused.slice(0, 10);
     for (let i = top.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
