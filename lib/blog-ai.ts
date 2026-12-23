@@ -136,9 +136,21 @@ NOTES:
   const { data: usedRows } = await createAdminClient().from("blog_posts").select("photos");
   const used = new Set<string>();
   for (const row of (usedRows ?? []) as { photos?: { url: string }[] | null }[]) for (const ph of row.photos ?? []) used.add(ph.url);
-  let { photos, note: photoNote } = await searchStockPhotos(photoQuery, 3, used);
-  if (photos.length === 0 && photoQuery.split(/\s+/).length > 2) {
-    ({ photos, note: photoNote } = await searchStockPhotos(photoQuery.split(/\s+/).slice(0, 2).join(" "), 3, used));
+  // Always aim for 3 photos (start, middle, end of the article). If the exact search gives fewer, widen it step by step.
+  const words = photoQuery.split(/\s+/).filter(Boolean);
+  const attempts = [photoQuery, words.slice(0, 2).join(" "), words[0] ?? "", "car garage", "auto repair"].filter((q, i, all) => q && all.indexOf(q) === i);
+  let photos: StockPhoto[] = [];
+  let photoNote = "";
+  for (const q of attempts) {
+    const got = await searchStockPhotos(q, 3 - photos.length, new Set([...used, ...photos.map((p) => p.url)]));
+    photos = [...photos, ...got.photos];
+    if (!photos.length) photoNote = got.note;
+    if (photos.length >= 3) break;
+  }
+  // Last resort: reuse a photo from an older article rather than publish with fewer than 3.
+  if (photos.length < 3) {
+    const got = await searchStockPhotos(photoQuery, 3, new Set(photos.map((p) => p.url)));
+    for (const p of got.photos) if (photos.length < 3 && !photos.some((x) => x.url === p.url)) photos.push(p);
   }
   const found_mode = /^MODE:\s*news/im.test(res.text) ? "news" : "guide";
   const notes = res.text.split(/^NOTES:\s*$/im)[1]?.trim() || res.text;
