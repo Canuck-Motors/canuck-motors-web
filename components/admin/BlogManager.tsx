@@ -214,6 +214,13 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
               value={topic}
               disabled={running}
               onChange={(e) => setTopic(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && topic.trim() && !running) {
+                  e.preventDefault();
+                  generate();
+                }
+              }}
+              enterKeyHint="go"
               maxLength={200}
               placeholder="e.g. How to choose the right water pump for a Ford F-150, or new Canadian tariffs on auto parts"
               className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10"
