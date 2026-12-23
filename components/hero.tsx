@@ -71,21 +71,45 @@ async function fetchAllRows(
   return { data: all, error: null };
 }
 
-// Phones get their own (portrait) background video; larger screens keep the wide one.
+// Two background videos that take turns: when one ends, the other slides in from the right
+// (the first slides out to the left) and starts playing, then back again, forever.
+// Phones get their own (portrait) versions; larger screens get the wide ones.
+const HERO_CLIPS = {
+  wide: ["/hero/hero.mp4", "/hero/hero1.mp4"],
+  phone: ["/hero/hero-mobile1.1.mp4", "/hero/hero1-mobile.mp4"],
+};
+const SLIDE_MS = 900;
+
 function HeroVideo() {
-  const [src, setSrc] = useState("/hero/hero.mp4");
-  const ref = useRef<HTMLVideoElement>(null);
+  const [clips, setClips] = useState(HERO_CLIPS.wide);
+  const videos = useRef<(HTMLVideoElement | null)[]>([null, null]);
+  const [pos, setPos] = useState([0, 100]); // translateX in % for each clip
+  const [still, setStill] = useState<number | null>(null); // clip that is jumping back to the right without animation
+  const active = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const apply = () => setClips(mq.matches ? HERO_CLIPS.phone : HERO_CLIPS.wide);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+
   // Phones only autoplay a video that is really muted; React does not always set that attribute, so force it and call play().
   useEffect(() => {
-    const v = ref.current;
-    if (!v) return;
-    v.muted = true;
-    v.defaultMuted = true;
-    v.setAttribute("muted", "");
-    v.setAttribute("playsinline", "");
-    const tryPlay = () => v.play().catch(() => {});
+    const vids = [...videos.current];
+    if (vids.some((v) => !v)) return;
+    const tryPlay = () => vids[active.current]?.play().catch(() => {});
+    vids.forEach((v) => {
+      if (!v) return;
+      v.muted = true;
+      v.defaultMuted = true;
+      v.setAttribute("muted", "");
+      v.setAttribute("playsinline", "");
+      v.addEventListener("loadeddata", tryPlay);
+    });
     tryPlay();
-    v.addEventListener("loadeddata", tryPlay);
     // iOS only counts a finished tap (touchend / click) as permission to play.
     const resume = () => {
       tryPlay();
@@ -95,31 +119,73 @@ function HeroVideo() {
     window.addEventListener("touchend", resume, { passive: true });
     window.addEventListener("click", resume);
     return () => {
-      v.removeEventListener("loadeddata", tryPlay);
+      vids.forEach((v) => v?.removeEventListener("loadeddata", tryPlay));
       window.removeEventListener("touchend", resume);
       window.removeEventListener("click", resume);
     };
-  }, [src]);
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 767px)");
-    const apply = () => setSrc(mq.matches ? "/hero/hero-mobile.mp4" : "/hero/hero.mp4");
-    apply();
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, []);
+  }, [clips]);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const handleEnded = (i: number) => {
+    if (i !== active.current) return;
+    const j = 1 - i;
+    active.current = j;
+    const next = videos.current[j];
+    if (next) {
+      next.currentTime = 0;
+      next.play().catch(() => {});
+    }
+    setPos((p) => {
+      const n = [...p];
+      n[i] = -100; // out to the left
+      n[j] = 0; // in from the right
+      return n;
+    });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      // Park the finished clip on the right again, with no animation, ready for its next turn.
+      setStill(i);
+      setPos((p) => {
+        const n = [...p];
+        n[i] = 100;
+        return n;
+      });
+      const v = videos.current[i];
+      if (v) {
+        v.pause();
+        v.currentTime = 0;
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() => setStill(null)));
+    }, SLIDE_MS + 50);
+  };
+
   return (
-    <video
-      ref={ref}
-      key={src}
-      autoPlay
-      muted
-      loop
-      playsInline
-      preload="auto"
-      className="absolute inset-0 -z-20 h-full w-full scale-105 object-cover"
-    >
-      <source src={src} type="video/mp4" />
-    </video>
+    <div className="absolute inset-0 -z-20 overflow-hidden" aria-hidden="true">
+      {clips.map((src, i) => (
+        <div
+          key={`${src}-${i}`}
+          className="absolute inset-0"
+          style={{
+            transform: `translate3d(${pos[i]}%, 0, 0)`,
+            transition: still === i ? "none" : `transform ${SLIDE_MS}ms cubic-bezier(0.77, 0, 0.18, 1)`,
+          }}
+        >
+          <video
+            ref={(el) => {
+              videos.current[i] = el;
+            }}
+            muted
+            playsInline
+            preload="auto"
+            onEnded={() => handleEnded(i)}
+            className="h-full w-full scale-105 object-cover"
+          >
+            <source src={src} type="video/mp4" />
+          </video>
+        </div>
+      ))}
+    </div>
   );
 }
 
