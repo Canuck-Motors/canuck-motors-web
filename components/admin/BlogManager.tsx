@@ -6,6 +6,7 @@ import { CheckCircle2, ChevronDown, Circle, Loader2, Sparkles, XCircle } from "l
 import {
   clearPhotos,
   deletePost,
+  cancelBlogJob,
   getBlogJob,
   setPostStatus,
   startBlogJob,
@@ -62,7 +63,7 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
   // Generation runs on the server in the background. This page only starts it and then asks how it is going,
   // so switching tabs, locking the phone or taking a call does not stop it. A dropped check is just tried again.
   const JOB_KEY = "cm-blog-job";
-  const polling = useRef(false);
+  const runId = useRef(0); // bumped by Stop and by every new watch, so an old checker quietly ends
 
   const finish = useCallback(
     (job: { status: string; step: number; error?: string; result?: { id: number; products: number; photos: number; stock: number; photoNote: string } }) => {
@@ -74,7 +75,10 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
         localStorage.removeItem(JOB_KEY);
       } catch {}
       setRunning(false);
-      if (job.status === "done" && job.result) {
+      if (job.status === "cancelled") {
+        setSteps(["idle", "idle", "idle", "idle"]);
+        setMsg("Stopped. Fix the topic and press Generate again.");
+      } else if (job.status === "done" && job.result) {
         const r = job.result;
         setSteps(["done", "done", "done", "done"]);
         setPreviewId(r.id);
@@ -92,14 +96,14 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
 
   const watch = useCallback(
     async (id: string) => {
-      if (polling.current) return;
-      polling.current = true;
+      const mine = ++runId.current;
       setRunning(true);
       let misses = 0;
       try {
-        for (;;) {
+        while (runId.current === mine) {
           try {
             const r = await getBlogJob(id);
+            if (runId.current !== mine) return; // stopped while waiting
             if (r.ok && r.data) {
               misses = 0;
               if (finish(r.data)) return;
@@ -126,7 +130,7 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
           });
         }
       } finally {
-        polling.current = false;
+        // nothing to clean up
       }
     },
     [finish],
@@ -142,6 +146,22 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
       }
     } catch {}
   }, [watch]);
+
+  async function stop() {
+    let id = "";
+    try {
+      id = localStorage.getItem(JOB_KEY) ?? "";
+    } catch {}
+    try {
+      localStorage.removeItem(JOB_KEY);
+    } catch {}
+    if (id) void cancelBlogJob(id).catch(() => {});
+    runId.current++;
+    setRunning(false);
+    setSteps(["idle", "idle", "idle", "idle"]);
+    setError("");
+    setMsg("Stopped. Fix the topic and press Generate again.");
+  }
 
   async function generate() {
     setRunning(true);
@@ -190,10 +210,17 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
               className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/10"
             />
           </label>
-          <button type="button" onClick={generate} disabled={running || !topic.trim()} className="cm-button-primary inline-flex items-center justify-center gap-2 disabled:opacity-60">
-            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            Generate new blog
-          </button>
+          {running ? (
+            <button type="button" onClick={stop} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border-2 border-red-600 px-6 py-3 text-sm font-bold text-red-700 transition hover:bg-red-50">
+              <XCircle className="h-4 w-4" />
+              Stop
+            </button>
+          ) : (
+            <button type="button" onClick={generate} disabled={!topic.trim()} className="cm-button-primary inline-flex items-center justify-center gap-2 disabled:opacity-60">
+              <Sparkles className="h-4 w-4" />
+              Generate new blog
+            </button>
+          )}
         </div>
 
         {steps.some((s) => s !== "idle") && (

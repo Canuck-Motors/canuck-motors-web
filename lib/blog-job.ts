@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const BUCKET = "blog-jobs";
 
 export type BlogJob = {
-  status: "running" | "done" | "error";
+  status: "running" | "done" | "error" | "cancelled";
   /** 0..3: which of the four steps is running (or the last one that ran). */
   step: number;
   topic: string;

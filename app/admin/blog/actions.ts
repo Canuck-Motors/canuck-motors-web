@@ -75,14 +75,20 @@ export async function startBlogJob(topic: string): Promise<Result<{ id: string }
     const id = randomUUID();
     const job: BlogJob = { status: "running", step: 0, topic: clean, startedAt: Date.now() };
     await writeJob(id, job);
+    // Moves to the next step, unless the admin pressed Stop in the meantime.
+    const advance = async (step: number) => {
+      if ((await readJob(id))?.status === "cancelled") return false;
+      await writeJob(id, { ...job, step });
+      return true;
+    };
     after(async () => {
       try {
         const research = await researchStep("auto", clean);
-        await writeJob(id, { ...job, step: 1 });
+        if (!(await advance(1))) return;
         const tailored = await tailorStep(research);
-        await writeJob(id, { ...job, step: 2 });
+        if (!(await advance(2))) return;
         const human = await humanizeStep(tailored);
-        await writeJob(id, { ...job, step: 3 });
+        if (!(await advance(3))) return;
         const saved = await saveDraft(human, research, "admin");
         await writeJob(id, {
           ...job,
@@ -96,6 +102,17 @@ export async function startBlogJob(topic: string): Promise<Result<{ id: string }
       }
     });
     return { ok: true, data: { id } };
+  } catch (e) {
+    return { ok: false, error: fail(e) };
+  }
+}
+
+export async function cancelBlogJob(id: string): Promise<Result<null>> {
+  try {
+    await requireAdmin();
+    const job = await readJob(id);
+    if (job && job.status === "running") await writeJob(id, { ...job, status: "cancelled" });
+    return { ok: true, data: null };
   } catch (e) {
     return { ok: false, error: fail(e) };
   }
