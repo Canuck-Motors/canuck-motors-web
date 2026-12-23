@@ -367,22 +367,30 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
               </div>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">{preview.description}</p>
-            {preview.photos[0] && (
-              <div className="mt-6 overflow-hidden rounded-2xl bg-ink">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={preview.photos[0].url} alt="" className="aspect-[16/7] w-full object-cover" />
-              </div>
-            )}
-            <div
-              className="mt-6 space-y-4 text-[15px] leading-7 text-muted-foreground [&_a]:font-semibold [&_a]:text-brand [&_blockquote]:rounded-2xl [&_blockquote]:border-l-4 [&_blockquote]:border-brand [&_blockquote]:bg-brand-tint/50 [&_blockquote]:p-4 [&_blockquote]:text-ink [&_figure]:my-6 [&_figure]:rounded-3xl [&_figure]:bg-ink [&_figure]:p-5 [&_figure_a]:text-white [&_img]:mx-auto [&_img]:h-48 [&_img]:w-48 [&_img]:rounded-full [&_img]:border-4 [&_img]:border-brand [&_img]:bg-zinc-100 [&_img]:object-contain [&_img]:p-2 [&_figcaption]:text-white/80 [&_figcaption]:text-center [&_figcaption]:mt-2 [&_figcaption]:text-sm [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-black [&_h2]:text-ink [&_h3]:mt-5 [&_h3]:font-black [&_h3]:text-ink [&_ol]:list-decimal [&_ol]:pl-6 [&_td]:border [&_td]:p-2 [&_th]:border [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-6"
-              dangerouslySetInnerHTML={{ __html: preview.bodyHtml }}
-            />
-            {preview.photos[1] && (
-              <div className="mt-6 overflow-hidden rounded-2xl bg-ink">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={preview.photos[1].url} alt="" className="aspect-[16/9] w-full object-cover" />
-              </div>
-            )}
+            {(() => {
+              const body = preview.bodyHtml;
+              const h2s = [...body.matchAll(/<h2(?![^>]*id="faq")/gi)].map((m) => m.index ?? 0);
+              const at = h2s.length >= 2 ? h2s[Math.floor(h2s.length / 2)] : -1;
+              const first = at > 0 ? body.slice(0, at) : body;
+              const second = at > 0 ? body.slice(at) : "";
+              const cls = "mt-6 space-y-4 text-[15px] leading-7 text-muted-foreground [&_a]:font-semibold [&_a]:text-brand [&_blockquote]:rounded-2xl [&_blockquote]:border-l-4 [&_blockquote]:border-brand [&_blockquote]:bg-brand-tint/50 [&_blockquote]:p-4 [&_blockquote]:text-ink [&_figure]:my-6 [&_figure]:rounded-3xl [&_figure]:bg-ink [&_figure]:p-5 [&_figure_a]:text-white [&_img]:mx-auto [&_img]:h-48 [&_img]:w-48 [&_img]:rounded-full [&_img]:border-4 [&_img]:border-brand [&_img]:bg-zinc-100 [&_img]:object-contain [&_img]:p-2 [&_figcaption]:text-white/80 [&_figcaption]:text-center [&_figcaption]:mt-2 [&_figcaption]:text-sm [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-black [&_h2]:text-ink [&_h3]:mt-5 [&_h3]:font-black [&_h3]:text-ink [&_ol]:list-decimal [&_ol]:pl-6 [&_td]:border [&_td]:p-2 [&_th]:border [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-6";
+              const pic = (u?: string, r = "aspect-[16/9]") =>
+                u ? (
+                  <div className="mt-6 overflow-hidden rounded-2xl bg-ink">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={u} alt="" className={`${r} w-full object-cover`} />
+                  </div>
+                ) : null;
+              return (
+                <>
+                  {pic(preview.photos[0]?.url, "aspect-[16/7]")}
+                  <div className={cls} dangerouslySetInnerHTML={{ __html: first }} />
+                  {pic(preview.photos[1]?.url)}
+                  {second && <div className={cls} dangerouslySetInnerHTML={{ __html: second }} />}
+                  {pic(preview.photos[2]?.url)}
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
