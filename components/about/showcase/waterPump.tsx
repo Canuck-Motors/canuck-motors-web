@@ -44,6 +44,7 @@ export const waterPump: ProductDef = {
   intro:
     "Your water pump moves coolant through the engine thousands of times every drive. Scroll to take a CM water pump apart and see what keeps it running cool, quiet and leak-free.",
   stage: { w: STAGE_W, h: STAGE_H },
+  mobileScale: 1.12,
   layers,
   keys: [
     { p: 0, rx: 8, ry: -14, rz: 0, s: 1.5, e: 0, ty: 90 },
