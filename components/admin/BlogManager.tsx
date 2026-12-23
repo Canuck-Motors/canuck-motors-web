@@ -1,16 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, Circle, Loader2, Sparkles, XCircle } from "lucide-react";
 import {
   clearPhotos,
   deletePost,
+  getBlogJob,
   setPostStatus,
-  stepHumanize,
-  stepResearch,
-  stepSaveDraft,
-  stepTailor,
+  startBlogJob,
   updatePostText,
 } from "@/app/admin/blog/actions";
 
@@ -61,7 +59,89 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
   const [msg, setMsg] = useState("");
   const [listOpen, setListOpen] = useState(false);
 
-  const mark = (i: number, s: StepState) => setSteps((prev) => prev.map((v, idx) => (idx === i ? s : v)));
+  // Generation runs on the server in the background. This page only starts it and then asks how it is going,
+  // so switching tabs, locking the phone or taking a call does not stop it. A dropped check is just tried again.
+  const JOB_KEY = "cm-blog-job";
+  const polling = useRef(false);
+
+  const finish = useCallback(
+    (job: { status: string; step: number; error?: string; result?: { id: number; products: number; photos: number; stock: number; photoNote: string } }) => {
+      if (job.status === "running") {
+        setSteps((prev) => prev.map((_, idx) => (idx < job.step ? "done" : idx === job.step ? "running" : "idle")));
+        return false;
+      }
+      try {
+        localStorage.removeItem(JOB_KEY);
+      } catch {}
+      setRunning(false);
+      if (job.status === "done" && job.result) {
+        const r = job.result;
+        setSteps(["done", "done", "done", "done"]);
+        setPreviewId(r.id);
+        setMsg(`Draft saved with ${r.photos} product photo(s) and ${r.stock} stock photo(s). ${r.stock === 0 ? `No stock photos: ${r.photoNote} ` : ""}Check the preview, then publish from there when you're happy.`);
+        setTopic("");
+        router.refresh();
+      } else {
+        setSteps((prev) => prev.map((v) => (v === "running" ? "error" : v)));
+        setError(job.error || "Something went wrong.");
+      }
+      return true;
+    },
+    [router],
+  );
+
+  const watch = useCallback(
+    async (id: string) => {
+      if (polling.current) return;
+      polling.current = true;
+      setRunning(true);
+      let misses = 0;
+      try {
+        for (;;) {
+          try {
+            const r = await getBlogJob(id);
+            if (r.ok && r.data) {
+              misses = 0;
+              if (finish(r.data)) return;
+            } else if (r.ok && !r.data) {
+              if (++misses > 5) {
+                finish({ status: "error", step: 0, error: "Could not find that generation. Please try again." });
+                return;
+              }
+            }
+          } catch {
+            // Phone was asleep or offline: the server keeps working, so just ask again.
+          }
+          await new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, 3000);
+            const wake = () => {
+              if (document.visibilityState === "visible") {
+                clearTimeout(t);
+                document.removeEventListener("visibilitychange", wake);
+                resolve();
+              }
+            };
+            document.addEventListener("visibilitychange", wake);
+            setTimeout(() => document.removeEventListener("visibilitychange", wake), 3100);
+          });
+        }
+      } finally {
+        polling.current = false;
+      }
+    },
+    [finish],
+  );
+
+  // Coming back to the page (or reopening it) picks up a generation that is still going.
+  useEffect(() => {
+    try {
+      const id = localStorage.getItem(JOB_KEY);
+      if (id) {
+        setSteps(["running", "idle", "idle", "idle"]);
+        void watch(id);
+      }
+    } catch {}
+  }, [watch]);
 
   async function generate() {
     setRunning(true);
@@ -69,29 +149,15 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
     setMsg("");
     setSteps(["running", "idle", "idle", "idle"]);
     try {
-      const r = await stepResearch(topic);
+      const r = await startBlogJob(topic);
       if (!r.ok) throw new Error(r.error);
-      mark(0, "done");
-      mark(1, "running");
-      const t = await stepTailor(r.data);
-      if (!t.ok) throw new Error(t.error);
-      mark(1, "done");
-      mark(2, "running");
-      const h = await stepHumanize(t.data);
-      if (!h.ok) throw new Error(h.error);
-      mark(2, "done");
-      mark(3, "running");
-      const s = await stepSaveDraft(h.data, r.data);
-      if (!s.ok) throw new Error(s.error);
-      mark(3, "done");
-      setPreviewId(s.data.id);
-      setMsg(`Draft saved with ${s.data.photos} product photo(s) and ${s.data.stock} stock photo(s). ${s.data.stock === 0 ? `No stock photos: ${s.data.photoNote} ` : ""}Check the preview, then publish from there when you're happy.`);
-      setTopic("");
-      router.refresh();
+      try {
+        localStorage.setItem(JOB_KEY, r.data.id);
+      } catch {}
+      void watch(r.data.id);
     } catch (e) {
-      setSteps((prev) => prev.map((v) => (v === "running" ? "error" : v)));
+      setSteps(["error", "idle", "idle", "idle"]);
       setError(e instanceof Error ? e.message : "Something went wrong.");
-    } finally {
       setRunning(false);
     }
   }
@@ -153,7 +219,7 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
             ))}
           </ol>
         )}
-        {running && <p className="mt-4 text-xs text-muted-foreground">This takes 1 to 3 minutes. Keep this page open.</p>}
+        {running && <p className="mt-4 text-xs text-muted-foreground">This takes 1 to 3 minutes and keeps going in the background. You can switch tabs or lock your phone, and the draft will appear here.</p>}
         {error && <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       </section>
 
