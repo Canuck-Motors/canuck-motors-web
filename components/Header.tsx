@@ -11,13 +11,17 @@ import SearchBox from "@/components/SearchBox";
 import { getMiniCart } from "@/app/cart/mini-actions";
 
 function initialOf(user: { user_metadata?: Record<string, unknown>; email?: string | null } | null) {
-  const first = user?.user_metadata?.first_name;
-  const source =
-    (typeof first === "string" && first.trim()) ||
-    (typeof user?.user_metadata?.full_name === "string" && user.user_metadata.full_name.trim()) ||
-    user?.email ||
-    "";
-  return source ? source.trim().charAt(0).toUpperCase() : "";
+  const meta = user?.user_metadata ?? {};
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const first = str(meta.first_name);
+  const last = str(meta.last_name);
+  // first + last initial ("Ansaf Khan" -> "AK"); fall back to the full name, then the email
+  if (first && last) return (first[0] + last[0]).toUpperCase();
+  const words = (str(meta.full_name) || str(meta.name) || first).split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+  if (words.length === 1) return words[0][0].toUpperCase();
+  const email = user?.email?.trim() ?? "";
+  return email ? email[0].toUpperCase() : "";
 }
 
 export default function Header() {
@@ -128,6 +132,14 @@ export default function Header() {
       );
       setInitial(initialOf(user));
 
+      // The last name is kept in the users table, so add it to the badge ("AK") once it loads
+      if (user && !user.user_metadata?.last_name) {
+        const { data: row } = await supabase.from("users").select("first_name,last_name").eq("auth_user_id", user.id).maybeSingle();
+        if (mounted && row?.last_name) {
+          setInitial(initialOf({ ...user, user_metadata: { ...user.user_metadata, first_name: row.first_name || user.user_metadata?.first_name, last_name: row.last_name } }));
+        }
+      }
+
       setAuthLoading(false);
     };
 
@@ -224,7 +236,7 @@ export default function Header() {
                     {initial ? (
                       <span
                         aria-hidden="true"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-brand text-sm font-black text-white sm:hidden"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand text-xs font-black tracking-tight text-white sm:hidden"
                       >
                         {initial}
                       </span>
