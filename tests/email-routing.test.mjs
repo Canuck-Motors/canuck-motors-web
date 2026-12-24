@@ -79,9 +79,11 @@ test("Exchange Online uses scoped senders, TLS and OAuth without a password fall
   });
   assert.equal(isEmailConfigured("orders"), false);
   for (const dept of ["shipping", "delivery", "payment", "returns"]) await send(dept);
+  process.env.M365_ORDERS_ENABLED = "true";
+  await send("orders");
   token.mock.mockImplementation(async () => new Response(null, { status: 401 }));
   await assert.rejects(send("payment"), /authorization failed/);
   delete process.env.M365_CLIENT_SECRET;
   assert.equal(isEmailConfigured("shipping"), false);
-  assert.deepEqual(sent, ["shipped", "delivery", "payment", "returns"].map(x => x + "@canuckmotors.ca"));
+  assert.deepEqual(sent, ["shipped", "delivery", "payment", "returns", "orders"].map(x => x + "@canuckmotors.ca"));
 });

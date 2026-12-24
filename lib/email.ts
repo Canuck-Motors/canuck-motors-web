@@ -32,8 +32,9 @@ type EmailMessage = {
 
 const transports = new Map<Department, nodemailer.Transporter>();
 
-// Keep the existing order-confirmation sender. Operational mailboxes are never used.
+// Orders use a separate opt-in so existing confirmations keep working.
 const microsoftSenders = {
+  orders: ["Orders", "orders@canuckmotors.ca"],
   shipping: ["Shipping", "shipped@canuckmotors.ca"],
   delivery: ["Delivery", "delivery@canuckmotors.ca"],
   payment: ["Payments", "payment@canuckmotors.ca"],
@@ -41,7 +42,8 @@ const microsoftSenders = {
 } as const;
 
 function settings(department: Department) {
-  if (department !== "orders" && process.env.M365_EMAIL_ENABLED === "true") {
+  if (process.env.M365_EMAIL_ENABLED === "true" &&
+      (department !== "orders" || process.env.M365_ORDERS_ENABLED === "true")) {
     const tenant = process.env.M365_TENANT_ID?.trim();
     const client = process.env.M365_CLIENT_ID?.trim();
     const secret = process.env.M365_CLIENT_SECRET;
