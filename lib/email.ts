@@ -2,7 +2,23 @@ import nodemailer from "nodemailer";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+export type Department = "orders" | "shipping" | "delivery" | "payment" | "returns";
+
+export function emailDepartment(event: string, status: unknown): Department {
+  const state = typeof status === "string" ? status.toLowerCase() : "";
+  if (event === "return_instructions") return "returns";
+  if (event === "exchange_payment_required" || /^(payment_|refund_)/.test(event)) return "payment";
+  if (event === "return_update" && !state.startsWith("refund")) return "returns";
+  if (event.startsWith("delivery_")) return "delivery";
+  if (/^(shipping_|shipment_)/.test(event)) return "shipping";
+  if (/^(refund|payment_|partially_refunded$|paid$)/.test(state)) return "payment";
+  if (/^(delivery_|out_for_delivery$|delivered$|returned_to_sender$)/.test(state)) return "delivery";
+  if (/^(shipping_|shipment_|ready_to_ship$|shipped$|partially_shipped$|in_transit$|tracking_updated$)/.test(state)) return "shipping";
+  return "orders";
+}
+
 type EmailMessage = {
+  department: Department;
   to: string;
   subject: string;
   text: string;
@@ -14,44 +30,52 @@ type EmailMessage = {
   }>;
 };
 
-let transporter: nodemailer.Transporter | null = null;
+const transports = new Map<Department, nodemailer.Transporter>();
 
-function getTransporter() {
-  if (transporter) return transporter;
-
+function settings(department: Department) {
+  const key = department.toUpperCase();
+  const user = process.env[`SMTP_${key}_USER`]?.trim();
+  const pass = process.env[`SMTP_${key}_PASS`];
+  const from = process.env[`EMAIL_${key}_FROM`]?.trim();
+  // A partial override must never mix credentials from two accounts.
+  if ((user || pass) && !(user && pass && from)) {
+    throw new Error(`Configure SMTP_${key}_USER, SMTP_${key}_PASS and EMAIL_${key}_FROM together.`);
+  }
   const host = process.env.SMTP_HOST;
   const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-
-  if (!host || !user || !pass || !Number.isFinite(port)) {
-    throw new Error("SMTP is not configured.");
+  const username = user || process.env.SMTP_USER;
+  const password = pass || process.env.SMTP_PASS;
+  const sender = from || process.env.EMAIL_FROM;
+  if (!host || !username || !password || !sender || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`SMTP is not configured for ${department}.`);
   }
-
-  transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure:
-      process.env.SMTP_SECURE === "true" ||
-      (process.env.SMTP_SECURE !== "false" && port === 465),
-    auth: { user, pass },
-  });
-
-  return transporter;
+  return {
+    from: sender,
+    options: {
+      host, port,
+      secure: process.env.SMTP_SECURE === "true" ||
+        (process.env.SMTP_SECURE !== "false" && port === 465),
+      auth: { user: username, pass: password },
+    },
+  };
 }
 
-export function isEmailConfigured() {
-  return Boolean(
-    process.env.SMTP_HOST &&
-      process.env.SMTP_USER &&
-      process.env.SMTP_PASS &&
-      process.env.EMAIL_FROM
-  );
+export function isEmailConfigured(department: Department) {
+  try {
+    settings(department);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function sendAppEmail(message: EmailMessage) {
-  const from = process.env.EMAIL_FROM;
-  if (!from) throw new Error("EMAIL_FROM is not configured.");
+  const { from, options } = settings(message.department);
+  let transporter = transports.get(message.department);
+  if (!transporter) {
+    transporter = nodemailer.createTransport(options);
+    transports.set(message.department, transporter);
+  }
 
   // Attach the logo inside the email itself, so it shows even when the site address is not public
   // (localhost) and when the mail app blocks remote images. Falls back to the hosted logo.
@@ -67,7 +91,7 @@ export async function sendAppEmail(message: EmailMessage) {
     }
   }
 
-  const result = await getTransporter().sendMail({
+  const result = await transporter.sendMail({
     from,
     to: message.to,
     subject: message.subject,

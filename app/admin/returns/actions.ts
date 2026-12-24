@@ -46,7 +46,7 @@ async function logActivity(requestId: string, action: string, detail: string) {
   }
 }
 
-// Queue an email to the customer (sent by the notification worker; needs RESEND_API_KEY).
+// Queue an email to the customer (sent by the SMTP notification worker).
 async function queueReturnEmail(
   requestId: string,
   eventType: "return_update" | "return_instructions",

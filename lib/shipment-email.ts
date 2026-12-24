@@ -16,7 +16,7 @@ type Details = {
 // returns a short plain message so the admin knows what happened.
 export async function emailShipmentToCustomer(d: Details): Promise<string> {
   try {
-    if (!isEmailConfigured()) {
+    if (!isEmailConfigured("shipping")) {
       return "Email is not set up, so the customer was not emailed.";
     }
 
@@ -69,6 +69,7 @@ export async function emailShipmentToCustomer(d: Details): Promise<string> {
     });
 
     await sendAppEmail({
+      department: "shipping",
       to,
       subject: `Your Canuck Motors order ${number} has shipped`,
       text,

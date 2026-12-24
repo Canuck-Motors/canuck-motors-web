@@ -9,7 +9,7 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 // the first caller claims the order, the second does nothing. Never throws.
 export async function sendOrderConfirmation(orderId: string): Promise<void> {
   try {
-    if (!isEmailConfigured()) return;
+    if (!isEmailConfigured("orders")) return;
     const admin = createAdminClient();
 
     const { data: claimed, error: claimError } = await admin
@@ -86,7 +86,7 @@ export async function sendOrderConfirmation(orderId: string): Promise<void> {
       ],
     });
 
-    await sendAppEmail({ to, subject: `Your Canuck Motors order ${number} is confirmed`, text, html });
+    await sendAppEmail({ department: "orders", to, subject: `Your Canuck Motors order ${number} is confirmed`, text, html });
   } catch (error) {
     console.error("Order confirmation email failed:", error);
   }

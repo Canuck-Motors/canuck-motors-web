@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendAppEmail } from "@/lib/email";
+import { emailDepartment, sendAppEmail } from "@/lib/email";
 import { buildReturnLabelPdf, loadReturnLabelData } from "@/lib/return-label";
 import { brandedEmail, type EmailBlock } from "@/lib/email-template";
 
@@ -244,7 +244,6 @@ function htmlFor(row: OutboxRow): string {
 async function sendEmail(row: OutboxRow) {
   const message = messageFor(row);
   const requestId = String(row.payload?.return_label_request_id || "");
-  const orderNumber = String(row.payload?.order_number || "");
   let labelData: Awaited<ReturnType<typeof loadReturnLabelData>> = null;
   if (row.event_type === "return_instructions" && requestId) {
     try {
@@ -265,6 +264,7 @@ async function sendEmail(row: OutboxRow) {
     : undefined;
 
   return sendAppEmail({
+    department: emailDepartment(row.event_type, row.payload?.status),
     to: row.recipient,
     subject: message.subject,
     text: message.text,
