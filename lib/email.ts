@@ -30,10 +30,7 @@ type EmailMessage = {
   }>;
 };
 
-const transports = new Map<Department, nodemailer.Transporter>();
-
-// Orders use a separate opt-in so existing confirmations keep working.
-const microsoftSenders = {
+const mailboxSenders = {
   orders: ["Orders", "orders@canuckmotors.ca"],
   shipping: ["Shipping", "shipped@canuckmotors.ca"],
   delivery: ["Delivery", "delivery@canuckmotors.ca"],
@@ -42,21 +39,23 @@ const microsoftSenders = {
 } as const;
 
 function settings(department: Department) {
-  if (process.env.M365_EMAIL_ENABLED === "true" &&
-      (department !== "orders" || process.env.M365_ORDERS_ENABLED === "true")) {
-    const tenant = process.env.M365_TENANT_ID?.trim();
-    const client = process.env.M365_CLIENT_ID?.trim();
-    const secret = process.env.M365_CLIENT_SECRET;
-    if (!tenant || !/^[a-zA-Z0-9.-]+$/.test(tenant) || !client || !secret) {
-      throw new Error("Microsoft 365 email configuration is incomplete.");
-    }
-    const [label, user] = microsoftSenders[department];
+  const key = department.toUpperCase();
+  const mailboxPassword = process.env[`MYMAILCHEAP_${key}_PASS`];
+  if (mailboxPassword) {
+    const [label, user] = mailboxSenders[department];
     return {
       from: `Canuck Motors ${label} <${user}>`,
-      microsoft: { tenant, client, secret, user },
+      options: {
+        host: "mail21.mymailcheap.com",
+        port: 587,
+        secure: false,
+        requireTLS: true,
+        auth: { user, pass: mailboxPassword },
+      },
     };
   }
-  const key = department.toUpperCase();
+
+  // Preserve the existing sender for departments awaiting setup.
   const user = process.env[`SMTP_${key}_USER`]?.trim();
   const pass = process.env[`SMTP_${key}_PASS`];
   const from = process.env[`EMAIL_${key}_FROM`]?.trim();
@@ -92,45 +91,9 @@ export function isEmailConfigured(department: Department) {
   }
 }
 
-async function mailTransport(department: Department, config: ReturnType<typeof settings>) {
-  if (config.microsoft) {
-    const { tenant, client, secret, user } = config.microsoft;
-    const response = await fetch(
-      `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`,
-      {
-        method: "POST",
-        body: new URLSearchParams({
-          grant_type: "client_credentials",
-          client_id: client,
-          client_secret: secret,
-          scope: "https://outlook.office365.com/.default",
-        }),
-        redirect: "error",
-        cache: "no-store",
-        signal: AbortSignal.timeout(10000),
-      }
-    );
-    if (!response.ok) throw new Error(`Microsoft email authorization failed (${response.status}).`);
-    const token = (await response.json()).access_token;
-    if (typeof token !== "string" || !token) throw new Error("Microsoft email token missing.");
-    // Never cache a transport with a short-lived bearer token.
-    return nodemailer.createTransport({
-      host: "smtp.office365.com", port: 587, secure: false, requireTLS: true,
-      auth: { type: "OAuth2", user, accessToken: token },
-    });
-  }
-  let transporter = transports.get(department);
-  if (!transporter) {
-    transporter = nodemailer.createTransport(config.options);
-    transports.set(department, transporter);
-  }
-  return transporter;
-}
-
 export async function sendAppEmail(message: EmailMessage) {
-  const config = settings(message.department);
-  const { from } = config;
-  const transporter = await mailTransport(message.department, config);
+  const { from, options } = settings(message.department);
+  const transporter = nodemailer.createTransport(options);
 
   // Attach the logo inside the email itself, so it shows even when the site address is not public
   // (localhost) and when the mail app blocks remote images. Falls back to the hosted logo.

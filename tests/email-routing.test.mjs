@@ -53,37 +53,35 @@ test("uses shared SMTP, independent logins and safe defaults without sending mai
   ]);
 });
 
-test("Exchange Online uses scoped senders, TLS and OAuth without a password fallback", async (t) => {
+test("MyMailCheap isolates all five logins and requires STARTTLS", async (t) => {
   const original = process.env;
   t.after(() => { process.env = original; });
-  process.env = { M365_EMAIL_ENABLED: "true", M365_TENANT_ID: "tenant",
-    M365_CLIENT_ID: "client", M365_CLIENT_SECRET: "mock-secret" };
-  const token = t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.equal(url, "https://login.microsoftonline.com/tenant/oauth2/v2.0/token");
-    assert.equal(options.body.get("scope"), "https://outlook.office365.com/.default");
-    return Response.json({ access_token: "test-token" });
-  });
-  const sent = [];
-  t.mock.method(nodemailer, "createTransport", ({ host, requireTLS, auth }) => ({
-    sendMail: async (mail) => {
-      assert.equal(host, "smtp.office365.com");
-      assert.equal(requireTLS, true);
-      assert.deepEqual(auth, { type: "OAuth2", user: auth.user, accessToken: "test-token" });
-      assert.ok(mail.from.endsWith("<" + auth.user + ">"));
-      sent.push(auth.user);
-      return { messageId: "mock" };
-    },
-  }));
+  process.env = {
+    SMTP_HOST: "smtp.example.com", SMTP_USER: "shared", SMTP_PASS: "mock",
+    EMAIL_FROM: "default@example.com",
+  };
   const send = (department) => sendAppEmail({
     department, to: "test@example.com", subject: "Test", text: "Test",
   });
-  assert.equal(isEmailConfigured("orders"), false);
-  for (const dept of ["shipping", "delivery", "payment", "returns"]) await send(dept);
-  process.env.M365_ORDERS_ENABLED = "true";
-  await send("orders");
-  token.mock.mockImplementation(async () => new Response(null, { status: 401 }));
-  await assert.rejects(send("payment"), /authorization failed/);
-  delete process.env.M365_CLIENT_SECRET;
-  assert.equal(isEmailConfigured("shipping"), false);
-  assert.deepEqual(sent, ["shipped", "delivery", "payment", "returns", "orders"].map(x => x + "@canuckmotors.ca"));
+  const create = t.mock.method(nodemailer, "createTransport", (options) => ({
+    sendMail: async (mail) => {
+      if (options.host === "smtp.example.com") return { messageId: "default" };
+      assert.equal(options.host, "mail21.mymailcheap.com");
+      assert.equal(options.port, 587);
+      assert.equal(options.secure, false);
+      assert.equal(options.requireTLS, true);
+      assert.ok(mail.from.endsWith("<" + options.auth.user + ">"));
+      if (options.auth.pass === "invalid") throw new Error("auth failed");
+      return { messageId: options.auth.user + "/" + options.auth.pass };
+    },
+  }));
+  for (const dept of ["orders", "shipping", "delivery", "payment", "returns"]) {
+    assert.equal(await send(dept), "default");
+    process.env["MYMAILCHEAP_" + dept.toUpperCase() + "_PASS"] = "mock-" + dept;
+    const local = dept === "shipping" ? "shipped" : dept;
+    assert.equal(await send(dept), local + "@canuckmotors.ca/mock-" + dept);
+  }
+  process.env.MYMAILCHEAP_PAYMENT_PASS = "invalid";
+  await assert.rejects(send("payment"), /auth failed/);
+  assert.equal(create.mock.callCount(), 11);
 });
