@@ -9,6 +9,15 @@ const KEY_SPECS = ["Position", "Pad Material", "Water Pump Drive Type", "Pulley 
 
 // Light product details for the "Quick view" window on product cards.
 export async function GET(req: Request) {
+  try {
+    return await handle(req);
+  } catch (e) {
+    console.error("[quick-view]", e);
+    return NextResponse.json({ error: "Server error", detail: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  }
+}
+
+async function handle(req: Request) {
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Bad id" }, { status: 400 });
 
@@ -44,10 +53,14 @@ export async function GET(req: Request) {
   const redirect = await isAmazonRedirectOn();
   let available = 0;
   if (!redirect) {
-    const supabase = await createClient();
-    const { data } = await supabase.from("products").select("inventory(quantity, reserved_quantity, is_active)").eq("id", id).maybeSingle();
-    const inv = Array.isArray(data?.inventory) ? data?.inventory[0] : data?.inventory;
-    available = inv?.is_active ? Math.max(0, Number(inv.quantity ?? 0) - Number(inv.reserved_quantity ?? 0)) : 0;
+    try {
+      const supabase = await createClient();
+      const { data } = await supabase.from("products").select("inventory(quantity, reserved_quantity, is_active)").eq("id", id).maybeSingle();
+      const inv = Array.isArray(data?.inventory) ? data?.inventory[0] : data?.inventory;
+      available = inv?.is_active ? Math.max(0, Number(inv.quantity ?? 0) - Number(inv.reserved_quantity ?? 0)) : 0;
+    } catch (e) {
+      console.error("[quick-view] stock", e);
+    }
   }
 
   return NextResponse.json({
