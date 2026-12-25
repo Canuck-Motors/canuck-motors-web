@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { AdminNavLinks } from "@/components/AdminNavLinks";
 import { TO_SHIP_STATUSES } from "@/lib/order-flow";
@@ -9,6 +10,8 @@ const RETURN_NEEDS_REVIEW = [
 ];
 
 export async function AdminSidebar() {
+  // Render at request time: the auth check reads the clock (Date.now) internally
+  await connection();
   const supabase = await createClient();
   const { data: role } = await supabase.rpc("current_user_staff_role");
 
