@@ -557,7 +557,7 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                         !request.amazon_rma_id &&
                         !request.return_tracking_number;
                       const canPrint =
-                        ["approved", "label_issued", "in_transit"].includes(status) &&
+                        ["requested", "under_review", "approved", "label_issued", "in_transit"].includes(status) &&
                         request.request_type === "return" &&
                         !request.amazon_rma_id;
                       return (

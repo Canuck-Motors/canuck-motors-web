@@ -269,7 +269,15 @@ export async function requestReturnOrExchange(input: {
     throw new Error(error.message);
   }
 
-  console.log("Return submitted email:", await emailReturnSubmitted(input));
+  // The request that was just created (newest one for this order)
+  const { data: created } = await createAdminClient()
+    .from("return_requests")
+    .select("id")
+    .eq("order_id", input.orderId)
+    .order("requested_on", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  console.log("Return submitted email:", await emailReturnSubmitted({ ...input, requestId: created?.id ? String(created.id) : null }));
 
   revalidatePath(`/account/orders/${input.orderId}`);
   revalidatePath("/account/orders");

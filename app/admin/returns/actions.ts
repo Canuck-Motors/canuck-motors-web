@@ -122,8 +122,8 @@ export async function updateReturnRequest(
   let emailed = false;
   let labelEmailed = false;
 
-  // Approving a return (not an Amazon MCF one, which uses Amazon's RMA): save the label with the return
-  // and send it in the approval email, so the customer and the admin get exactly the same label.
+  // Approving a return: make sure the label is saved with it. The customer already received the label
+  // when they submitted the request, so the approval email is just the status update and your note.
   if (status === "approved") {
     const admin = createAdminClient();
     const { data: req } = await admin
@@ -135,17 +135,6 @@ export async function updateReturnRequest(
     if (usesLabel) {
       const label = await saveReturnLabelSnapshot(requestId);
       if (!label) console.error("[returns] could not build label for", requestId);
-      if (label && email?.notify) {
-        labelEmailed = await queueReturnEmail(requestId, "return_instructions", {
-          message:
-            email.message ||
-            "Your return has been approved. Your return label is attached to this email as a PDF. Print it, attach it flat to the outside of the box and send the part back with any carrier. Return postage is not included.",
-          return_address: formatReturnAddress(),
-          return_label_url: `${getSiteUrl()}/account/returns/${encodeURIComponent(requestId)}/label`,
-          return_label_request_id: requestId,
-        });
-        emailed = labelEmailed;
-      }
     }
   }
 

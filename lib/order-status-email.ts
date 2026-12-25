@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isEmailConfigured, sendAppEmail, type Department } from "@/lib/email";
 import { brandedEmail, siteUrl } from "@/lib/email-template";
+import { buildReturnLabelPdf, saveReturnLabelSnapshot } from "@/lib/return-label";
 
 export type OrderEmailKind = "out_for_delivery" | "delivered" | "cancelled" | "refunded" | "item_cancelled";
 
@@ -92,6 +93,7 @@ export async function emailOrderEvent(orderId: string, kind: OrderEmailKind, opt
 // A customer just asked for a return or exchange: confirm it to the customer and alert the returns inbox.
 // Never throws: a mail problem must not make a saved request look like it failed.
 export async function emailReturnSubmitted(input: {
+  requestId?: string | null;
   orderId: string;
   requestType: "return" | "exchange";
   reasonCode: string;
@@ -113,6 +115,26 @@ export async function emailReturnSubmitted(input: {
     const details = input.reasonText.trim();
     const results: string[] = [];
 
+    // A return gets its label straight away: attach it to the "we received your request" email.
+    let labelPdf: Buffer | null = null;
+    let labelName = "";
+    if (input.requestType === "return" && input.requestId) {
+      try {
+        const data = await saveReturnLabelSnapshot(input.requestId);
+        if (data) {
+          labelPdf = Buffer.from(buildReturnLabelPdf(data));
+          labelName = `return-label-${data.returnRef}.pdf`;
+        } else {
+          console.error("Return label could not be built for", input.requestId);
+        }
+      } catch (e) {
+        console.error("Return label failed:", e instanceof Error ? e.message : e);
+      }
+    }
+    const labelLine = labelPdf
+      ? "Your return label is attached as a PDF. Print it at 100% (do not scale it), attach it flat to the outside of the box without covering the barcode, and send the item back with any carrier. Return postage is not included."
+      : "Please don't send anything back until we email you the return instructions.";
+
     const to = String(order?.customer_email ?? "").trim();
     const fail = (who: string, e: unknown) => {
       const m = e instanceof Error ? e.message : String(e);
@@ -130,7 +152,7 @@ export async function emailReturnSubmitted(input: {
           `We received your ${kind} request for order ${number}. Our team will review it and email you the next steps, usually within 1 to 2 business days.`,
           `Items:\n${lines.join("\n")}`,
           `Reason: ${reason}`,
-          "Please don't send anything back until we email you the return instructions.",
+          labelLine,
           "Questions? Reply to this email or call 604-445-0147.\n\nCanuck Motors",
         ].join("\n\n"),
         html: brandedEmail({
@@ -141,9 +163,10 @@ export async function emailReturnSubmitted(input: {
             { type: "rows", rows },
             { type: "box", title: "Items", lines },
             { type: "button", label: "View your order", url: `${siteUrl()}/order-link/${input.orderId}` },
-            { type: "note", text: "Please don't send anything back until we email you the return instructions.\nQuestions? Reply to this email or call 604-445-0147." },
+            { type: "note", text: `${labelLine}\nQuestions? Reply to this email or call 604-445-0147.` },
           ],
         }),
+        attachments: labelPdf ? [{ filename: labelName, content: labelPdf, contentType: "application/pdf" }] : undefined,
       });
       results.push(`customer emailed at ${to}`);
     } catch (e) {

@@ -42,7 +42,7 @@ export async function GET(
     }
   }
 
-  if (!["approved", "label_issued", "in_transit", "received", "refund_pending", "completed"].includes(String(row.status))) {
+  if (!["requested", "under_review", "approved", "label_issued", "in_transit", "received", "refund_pending", "completed"].includes(String(row.status))) {
     return NextResponse.json({ error: "Return label is not available yet." }, { status: 409 });
   }
 
