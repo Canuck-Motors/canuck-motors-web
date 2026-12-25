@@ -183,6 +183,8 @@ export async function testSetOrderStatus(orderId: string, status: string) {
   if (status === "shipped") console.log("Shipped status email:", await emailShipmentToCustomer({ orderId, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" }));
   await emailStatusChange(orderId, status);
   revalidatePath("/admin/orders");
+  revalidatePath(`/account/orders/${orderId}`);
+  revalidatePath("/account/orders");
 }
 
 export async function testSetOrdersStatus(orderIds: string[], status: string) {
@@ -197,6 +199,8 @@ export async function testSetOrdersStatus(orderIds: string[], status: string) {
   if (status === "shipped") for (const id of orderIds) console.log("Shipped status email:", await emailShipmentToCustomer({ orderId: id, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" }));
   for (const id of orderIds) await emailStatusChange(id, status);
   revalidatePath("/admin/orders");
+  for (const id of orderIds) revalidatePath(`/account/orders/${id}`);
+  revalidatePath("/account/orders");
 }
 
 export async function updateOrderStatus(orderId: string, status: string) {
@@ -231,6 +235,8 @@ export async function updateOrderStatus(orderId: string, status: string) {
   }
 
   revalidatePath("/admin/orders");
+  revalidatePath(`/account/orders/${orderId}`);
+  revalidatePath("/account/orders");
 }
 
 
