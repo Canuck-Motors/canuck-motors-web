@@ -2,7 +2,7 @@
 
 import { DateRangeFilter, inRange, ALL_TIME, type DateRange } from "@/components/admin/DateRangeFilter";
 
-import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Download, Printer, Search, X } from "lucide-react";
@@ -119,8 +119,10 @@ export default function OrdersManager({
   initial,
   amazonMcfEnabled,
   deliveryPartnerEnabled,
+  focusOrder,
 }: {
   initial: OrderRow[];
+  focusOrder?: string;
   amazonMcfEnabled: boolean;
   deliveryPartnerEnabled: boolean;
 }) {
@@ -147,6 +149,17 @@ export default function OrdersManager({
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // Opened from an email link (?order=CM-...): show all orders, open that one and scroll to it
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focusOrder || focused.current) return;
+    const row = rows.find((o) => o.number === focusOrder);
+    if (!row) return;
+    focused.current = true;
+    setFilter("all");
+    setOpen(row.id);
+    setTimeout(() => document.getElementById(`order-row-${row.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 150);
+  }, [focusOrder, rows]);
   const isDev = process.env.NODE_ENV !== "production"; // test-only controls, never in production
   const cols = 6 + (isDev ? 2 : 0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -460,6 +473,7 @@ export default function OrdersManager({
                 return (
                   <Fragment key={o.id}>
                     <tr
+                      id={`order-row-${o.id}`}
                       className={`cursor-pointer ${isOpen ? "bg-brand-tint" : "hover:bg-black/[0.02]"}`}
                       onClick={() => setOpen(isOpen ? null : o.id)}
                     >

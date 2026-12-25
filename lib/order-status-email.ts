@@ -76,7 +76,7 @@ export async function emailOrderEvent(orderId: string, kind: OrderEmailKind, opt
       blocks: [
         { type: "text", text: `Hi ${name}, ${c.intro(number)}` },
         { type: "rows", rows },
-        { type: "button", label: "View your order", url: `${siteUrl()}/account/orders/${orderId}` },
+        { type: "button", label: "View your order", url: `${siteUrl()}/order-link/${orderId}` },
         { type: "note", text: `${c.note}\nQuestions? Reply to this email or call 604-445-0147.` },
       ],
     });
