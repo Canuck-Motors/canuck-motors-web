@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { emailShipmentToCustomer } from "@/lib/shipment-email";
+import { emailOrderEvent, type OrderEmailKind } from "@/lib/order-status-email";
 import { trackingUrlFor } from "@/lib/tracking";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -163,6 +164,13 @@ export async function bulkChangePrice(
   revalidatePath("/", "layout");
 }
 
+// Tells the customer about out for delivery / delivered / cancelled changes (shipped has its own email below).
+async function emailStatusChange(orderId: string, status: string) {
+  if (["out_for_delivery", "delivered", "cancelled"].includes(status)) {
+    console.log(`${status} email:`, await emailOrderEvent(orderId, status as OrderEmailKind));
+  }
+}
+
 // TEST ONLY (local dev): jumps to any status, skipping the transition rules. Disabled in production.
 export async function testSetOrderStatus(orderId: string, status: string) {
   if (process.env.NODE_ENV === "production") throw new Error("Not available in production.");
@@ -173,6 +181,7 @@ export async function testSetOrderStatus(orderId: string, status: string) {
   const { error } = await createAdminClient().from("orders").update(patch).eq("id", orderId);
   if (error) throw new Error(error.message);
   if (status === "shipped") console.log("Shipped status email:", await emailShipmentToCustomer({ orderId, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" }));
+  await emailStatusChange(orderId, status);
   revalidatePath("/admin/orders");
 }
 
@@ -186,6 +195,7 @@ export async function testSetOrdersStatus(orderIds: string[], status: string) {
   const { error } = await createAdminClient().from("orders").update(patch).in("id", orderIds);
   if (error) throw new Error(error.message);
   if (status === "shipped") for (const id of orderIds) console.log("Shipped status email:", await emailShipmentToCustomer({ orderId: id, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" }));
+  for (const id of orderIds) await emailStatusChange(id, status);
   revalidatePath("/admin/orders");
 }
 
@@ -206,6 +216,8 @@ export async function updateOrderStatus(orderId: string, status: string) {
   if (error) {
     throw new Error(error.message);
   }
+
+  await emailStatusChange(orderId, status);
 
   // Marking an order "shipped" by status alone (no tracking added) still tells the customer.
   // When a shipment with tracking exists, adding it already sent the email, so we skip a second one.

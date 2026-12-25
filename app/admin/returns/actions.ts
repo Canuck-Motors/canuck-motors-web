@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { emailOrderEvent } from "@/lib/order-status-email";
 import { processNotificationOutbox } from "@/lib/notifications";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createStripeAmountCheckoutSession, createStripeRefund } from "@/lib/stripe";
@@ -255,6 +256,7 @@ export async function issueReturnRefund(
   }
 
   await logActivity(requestId, "refund", `Refund of $${amount.toFixed(2)} issued`);
+  console.log("Refund email:", await emailOrderEvent(orderId, "refunded", { amount }));
   revalidatePath("/admin/returns");
   revalidatePath(`/account/orders/${orderId}`);
 }
