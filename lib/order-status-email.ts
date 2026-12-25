@@ -153,8 +153,9 @@ export async function emailReturnSubmitted(input: {
     }
 
     const staff = process.env.RETURNS_NOTIFY_EMAIL?.trim() || "returns@canuckmotors.ca";
+    // Sent from the orders mailbox so the alert is not a mailbox emailing itself (mail servers often junk or drop that)
     try { await sendAppEmail({
-      department: "returns",
+      department: "orders",
       to: staff,
       subject: `New ${kind} request - Order ${number}`,
       text: [`New ${kind} request.`, `Order: ${number}`, `Customer: ${name} ${to}`, `Items:\n${lines.join("\n")}`, `Reason: ${reason}`, details ? `Details: ${details}` : "", `Review it: ${siteUrl()}/admin/returns`].filter(Boolean).join("\n\n"),
