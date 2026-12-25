@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createStripeRefund } from "@/lib/stripe";
+import { emailOrderEvent } from "@/lib/order-status-email";
 
 const UBER_LOCKED_MESSAGE =
   "Uber same-day delivery orders cannot be cancelled, returned or exchanged. Questions? Email contactus@canuckmotors.ca or call 604-445-0147.";
@@ -89,6 +90,7 @@ export async function requestCancellation(orderId: string, reason: string) {
     }
   }
 
+  console.log("Cancellation email:", await emailOrderEvent(orderId, "cancelled"));
   revalidatePath(`/account/orders/${orderId}`);
   revalidatePath("/account/orders");
 }
@@ -156,6 +158,7 @@ export async function cancelOrderItem(orderId: string, orderItemId: number, reas
     throw new Error("The refund could not be completed, so the item was not cancelled. Please try again or contact support.");
   }
 
+  console.log("Item cancellation email:", await emailOrderEvent(orderId, "item_cancelled", { amount: Number(row.amount) }));
   revalidatePath(`/account/orders/${orderId}`);
   revalidatePath("/account/orders");
   revalidatePath("/admin/orders");

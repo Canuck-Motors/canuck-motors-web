@@ -1,3 +1,4 @@
+import { padContours } from "./padContours";
 import type { ProductDef } from "./types";
 
 // Real product photos (cut out of one exploded-view shot, 1536 x 1024), drawn at 0.47 scale.
@@ -6,7 +7,7 @@ const STAGE_W = Math.round(1536 * F);
 const STAGE_H = Math.round(1024 * F);
 const ASSEMBLED_Y = 851; // centre of the finished pad in the source photo
 
-type Part = { id: string; label: string; box: [number, number, number, number]; z: number; ez: number };
+type Part = { id: keyof typeof padContours; label: string; box: [number, number, number, number]; z: number; ez: number };
 const PARTS: Part[] = [
   { id: "friction", label: "Friction compound", box: [312, 11, 911, 244], z: -40, ez: -120 },
   { id: "shimBack", label: "Steel shim", box: [322, 252, 892, 110], z: -20, ez: -60 },
@@ -27,6 +28,8 @@ const layers: ProductDef["layers"] = PARTS.map((p) => {
     outline: [],
     face: null,
     photo: {
+      sourceScale: F,
+      clipPath: padContours[p.id],
       src: `/about/pad/${p.id}.webp`,
       x: x * F,
       y: y * F,
@@ -43,21 +46,22 @@ export const brakePad: ProductDef = {
   intro:
     "A brake pad looks simple, but every stop depends on what is inside it. Scroll to take a CM ceramic brake pad apart, layer by layer, and see how each part does its job.",
   stage: { w: STAGE_W, h: STAGE_H },
-  fit: { w: 500, h: STAGE_H, max: 1.5 },
+  fit: { w: 594, h: 494, max: 1.56 },
   mobileScale: 1.0,
   layers,
   keys: [
-    { p: 0, rx: 10, ry: -14, rz: 0, s: 1.2, e: 0, ty: -190 },
-    { p: 0.12, rx: 8, ry: 12, rz: 0, s: 1.25, e: 0, ty: -195 },
-    { p: 0.3, rx: 6, ry: -8, rz: 0, s: 1.12, e: 1, ty: 0 },
-    { p: 0.38, rx: 6, ry: -6, rz: 0, s: 1.15, e: 1, ty: 0 },
-    { p: 0.46, rx: 8, ry: 10, rz: 0, s: 1.28, e: 1, ty: 228 },
-    { p: 0.54, rx: 6, ry: -8, rz: 0, s: 1.28, e: 1, ty: 230 },
-    { p: 0.62, rx: 6, ry: 8, rz: 0, s: 1.28, e: 1, ty: 38 },
-    { p: 0.69, rx: 6, ry: -8, rz: 0, s: 1.28, e: 1, ty: 34 },
-    { p: 0.78, rx: 8, ry: 8, rz: 0, s: 1.28, e: 1, ty: 30 },
-    { p: 0.92, rx: 6, ry: -6, rz: 0, s: 1.2, e: 0.1, ty: -185 },
-    { p: 1, rx: 4, ry: 0, rz: 0, s: 1.25, e: 0, ty: -195 },
+    { p: 0, rx: 7, ry: -10, rz: -2, s: 1.2, e: 0, ty: -184 },
+    { p: 0.1, rx: 4, ry: -4, rz: -1, s: 1.24, e: 0, ty: -192 },
+    { p: 0.29, rx: 2, ry: 4, rz: 0, s: 1, e: 1, ty: -8 },
+    { p: 0.36, rx: 2, ry: 3, rz: 0, s: 1, e: 1, ty: -8 },
+    { p: 0.46, rx: 5, ry: -6, rz: 0, s: 1.32, e: 1, ty: 210 },
+    { p: 0.5, rx: 5, ry: -5, rz: 0, s: 1.32, e: 1, ty: 210 },
+    { p: 0.6, rx: 3, ry: 5, rz: 0, s: 1.18, e: 1, ty: 32 },
+    { p: 0.66, rx: 3, ry: 4, rz: 0, s: 1.18, e: 1, ty: 32 },
+    { p: 0.75, rx: 2, ry: -4, rz: 0, s: 1.14, e: 1, ty: 28 },
+    { p: 0.81, rx: 2, ry: -3, rz: 0, s: 1.14, e: 1, ty: 28 },
+    { p: 0.96, rx: 4, ry: 0, rz: 0, s: 1.23, e: 0, ty: -192 },
+    { p: 1, rx: 4, ry: 0, rz: 0, s: 1.23, e: 0, ty: -192 },
   ],
   chapters: [
     {
