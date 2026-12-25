@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import PasswordInput from "@/components/PasswordInput";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,9 +71,9 @@ export function UpdatePasswordForm({
             <div className="flex flex-col gap-6">
               <div className="grid gap-2">
                 <Label htmlFor="password">New password</Label>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
+                  
                   placeholder="At least 8 characters"
                   autoComplete="new-password"
                   minLength={8}
@@ -83,9 +84,9 @@ export function UpdatePasswordForm({
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="confirm-password">Confirm new password</Label>
-                <Input
+                <PasswordInput
                   id="confirm-password"
-                  type="password"
+                  
                   placeholder="Re-enter new password"
                   autoComplete="new-password"
                   minLength={8}
