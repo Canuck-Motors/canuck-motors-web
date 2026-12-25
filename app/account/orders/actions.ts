@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createStripeRefund } from "@/lib/stripe";
-import { emailOrderEvent } from "@/lib/order-status-email";
+import { emailOrderEvent, emailReturnSubmitted } from "@/lib/order-status-email";
 
 const UBER_LOCKED_MESSAGE =
   "Uber same-day delivery orders cannot be cancelled, returned or exchanged. Questions? Email contactus@canuckmotors.ca or call 604-445-0147.";
@@ -268,6 +268,8 @@ export async function requestReturnOrExchange(input: {
   if (error) {
     throw new Error(error.message);
   }
+
+  console.log("Return submitted email:", await emailReturnSubmitted(input));
 
   revalidatePath(`/account/orders/${input.orderId}`);
   revalidatePath("/account/orders");

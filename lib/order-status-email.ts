@@ -88,3 +88,84 @@ export async function emailOrderEvent(orderId: string, kind: OrderEmailKind, opt
     return `The email could not be sent: ${error instanceof Error ? error.message : "Unknown email error"}`;
   }
 }
+
+// A customer just asked for a return or exchange: confirm it to the customer and alert the returns inbox.
+// Never throws: a mail problem must not make a saved request look like it failed.
+export async function emailReturnSubmitted(input: {
+  orderId: string;
+  requestType: "return" | "exchange";
+  reasonCode: string;
+  reasonText: string;
+  items: { order_item_id: number; quantity: number }[];
+}): Promise<string> {
+  try {
+    if (!isEmailConfigured("returns")) return "Email is not set up for returns, so nobody was emailed.";
+    const admin = createAdminClient();
+    const { data: order } = await admin.from("orders").select("order_number, customer_email, customer_name").eq("id", input.orderId).maybeSingle();
+    const { data: found } = await admin.from("order_items").select("id, product_name, sku").in("id", input.items.map((i) => i.order_item_id));
+    const label = new Map((found ?? []).map((r) => [Number(r.id), `${r.product_name ?? r.sku ?? "Item"}${r.sku ? ` (SKU: ${r.sku})` : ""}`]));
+    const lines = input.items.map((i) => `${i.quantity} × ${label.get(i.order_item_id) ?? "Item"}`);
+
+    const number = String(order?.order_number ?? "");
+    const name = String(order?.customer_name ?? "").trim() || "there";
+    const kind = input.requestType === "exchange" ? "exchange" : "return";
+    const reason = input.reasonCode.replaceAll("_", " ");
+    const details = input.reasonText.trim();
+    const results: string[] = [];
+
+    const to = String(order?.customer_email ?? "").trim();
+    if (to) {
+      const rows: [string, string][] = [["Order", number], ["Request", kind === "exchange" ? "Exchange" : "Return"], ["Reason", reason]];
+      await sendAppEmail({
+        department: "returns",
+        to,
+        subject: `We received your ${kind} request - Order ${number}`,
+        text: [
+          `Hi ${name},`,
+          `We received your ${kind} request for order ${number}. Our team will review it and email you the next steps, usually within 1 to 2 business days.`,
+          `Items:\n${lines.join("\n")}`,
+          `Reason: ${reason}`,
+          "Please don't send anything back until we email you the return instructions.",
+          "Questions? Reply to this email or call 604-445-0147.\n\nCanuck Motors",
+        ].join("\n\n"),
+        html: brandedEmail({
+          preheader: `We received your ${kind} request.`,
+          title: `We received your ${kind} request`,
+          blocks: [
+            { type: "text", text: `Hi ${name}, we received your ${kind} request for order ${number}. Our team will review it and email you the next steps, usually within 1 to 2 business days.` },
+            { type: "rows", rows },
+            { type: "box", title: "Items", lines },
+            { type: "button", label: "View your order", url: `${siteUrl()}/order-link/${input.orderId}` },
+            { type: "note", text: "Please don't send anything back until we email you the return instructions.\nQuestions? Reply to this email or call 604-445-0147." },
+          ],
+        }),
+      });
+      results.push(`customer emailed at ${to}`);
+    } else {
+      results.push("order has no customer email");
+    }
+
+    const staff = process.env.RETURNS_NOTIFY_EMAIL?.trim() || "returns@canuckmotors.ca";
+    await sendAppEmail({
+      department: "returns",
+      to: staff,
+      subject: `New ${kind} request - Order ${number}`,
+      text: [`New ${kind} request.`, `Order: ${number}`, `Customer: ${name} ${to}`, `Items:\n${lines.join("\n")}`, `Reason: ${reason}`, details ? `Details: ${details}` : "", `Review it: ${siteUrl()}/admin/returns`].filter(Boolean).join("\n\n"),
+      html: brandedEmail({
+        preheader: `New ${kind} request for order ${number}`,
+        title: `New ${kind} request`,
+        blocks: [
+          { type: "rows", rows: [["Order", number], ["Customer", `${name} ${to}`.trim()], ["Reason", reason]] },
+          { type: "box", title: "Items", lines },
+          ...(details ? [{ type: "text" as const, text: `Customer's details: ${details}` }] : []),
+          { type: "button", label: "Review the request", url: `${siteUrl()}/admin/returns` },
+        ],
+      }),
+    });
+    results.push(`team alerted at ${staff}`);
+    return results.join(", ");
+  } catch (error) {
+    console.error("Return submitted email failed:", error);
+    return `The email could not be sent: ${error instanceof Error ? error.message : "Unknown email error"}`;
+  }
+}
