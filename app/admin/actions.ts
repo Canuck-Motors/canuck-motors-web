@@ -172,6 +172,7 @@ export async function testSetOrderStatus(orderId: string, status: string) {
   if (status === "delivered") { patch.delivered_on = new Date().toISOString(); patch.return_window_ends_on = new Date(Date.now() + 30 * 86400000).toISOString(); }
   const { error } = await createAdminClient().from("orders").update(patch).eq("id", orderId);
   if (error) throw new Error(error.message);
+  if (status === "shipped") console.log("Shipped status email:", await emailShipmentToCustomer({ orderId, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" }));
   revalidatePath("/admin/orders");
 }
 
@@ -184,6 +185,7 @@ export async function testSetOrdersStatus(orderIds: string[], status: string) {
   if (status === "delivered") { patch.delivered_on = new Date().toISOString(); patch.return_window_ends_on = new Date(Date.now() + 30 * 86400000).toISOString(); }
   const { error } = await createAdminClient().from("orders").update(patch).in("id", orderIds);
   if (error) throw new Error(error.message);
+  if (status === "shipped") for (const id of orderIds) console.log("Shipped status email:", await emailShipmentToCustomer({ orderId: id, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" }));
   revalidatePath("/admin/orders");
 }
 
@@ -203,6 +205,17 @@ export async function updateOrderStatus(orderId: string, status: string) {
 
   if (error) {
     throw new Error(error.message);
+  }
+
+  // Marking an order "shipped" by status alone (no tracking added) still tells the customer.
+  // When a shipment with tracking exists, adding it already sent the email, so we skip a second one.
+  if (status === "shipped") {
+    const admin = createAdminClient();
+    const { count } = await admin.from("shipments").select("id", { count: "exact", head: true }).eq("order_id", orderId);
+    if (!count) {
+      const msg = await emailShipmentToCustomer({ orderId, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" });
+      console.log("Shipped status email:", msg);
+    }
   }
 
   revalidatePath("/admin/orders");

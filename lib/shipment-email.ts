@@ -39,11 +39,9 @@ export async function emailShipmentToCustomer(d: Details): Promise<string> {
         })
       : "";
 
-    const rows: [string, string][] = [
-      ["Order", number],
-      ["Carrier", d.carrier],
-      ["Tracking number", d.trackingNumber],
-    ];
+    const rows: [string, string][] = [["Order", number]];
+    if (d.carrier) rows.push(["Carrier", d.carrier]);
+    if (d.trackingNumber) rows.push(["Tracking number", d.trackingNumber]);
     if (d.serviceLevel) rows.push(["Service", d.serviceLevel]);
     if (eta) rows.push(["Estimated delivery", eta]);
 
@@ -63,7 +61,7 @@ export async function emailShipmentToCustomer(d: Details): Promise<string> {
       blocks: [
         { type: "text", text: `Hi ${name}, your Canuck Motors order ${number} has shipped.` },
         { type: "rows", rows },
-        { type: "button", label: "Track your package", url: d.trackingUrl },
+        ...(d.trackingUrl ? [{ type: "button" as const, label: "Track your package", url: d.trackingUrl }] : []),
         { type: "note", text: "Thank you for shopping with Canuck Motors." },
       ],
     });
