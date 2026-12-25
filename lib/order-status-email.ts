@@ -132,7 +132,7 @@ export async function emailReturnSubmitted(input: {
       }
     }
     const labelLine = labelPdf
-      ? "Your return label is attached as a PDF. Print it at 100% (do not scale it), attach it flat to the outside of the box without covering the barcode, and send the item back with any carrier. Return postage is not included."
+      ? "Your return label is coming in a separate email in a moment. Please wait for it before you send anything back."
       : "Please don't send anything back until we email you the return instructions.";
 
     const to = String(order?.customer_email ?? "").trim();
@@ -166,9 +166,42 @@ export async function emailReturnSubmitted(input: {
             { type: "note", text: `${labelLine}\nQuestions? Reply to this email or call 604-445-0147.` },
           ],
         }),
-        attachments: labelPdf ? [{ filename: labelName, content: labelPdf, contentType: "application/pdf" }] : undefined,
       });
       results.push(`customer emailed at ${to}`);
+
+      // Second email, right after the first: the return label (PDF attached)
+      if (labelPdf) {
+        try {
+          const lrows: [string, string][] = [["Order", number], ["Return reference", labelName.replace(/^return-label-|\.pdf$/g, "")]];
+          await sendAppEmail({
+            department: "returns",
+            to,
+            subject: `Your return label - Order ${number}`,
+            text: [
+              `Hi ${name},`,
+              `Here is your return label for order ${number}. It is attached to this email as a PDF.`,
+              "Print it at 100% (do not scale it), attach it flat to the outside of the box without covering the barcode, put the item inside, and send it back with any carrier. Return postage is not included.",
+              "Keep your carrier receipt and tracking number until the return is completed.",
+              "Questions? Reply to this email or call 604-445-0147.\n\nCanuck Motors",
+            ].join("\n\n"),
+            html: brandedEmail({
+              preheader: "Your return label is attached.",
+              title: "Your return label",
+              blocks: [
+                { type: "text", text: `Hi ${name}, here is your return label for order ${number}. It is attached to this email as a PDF.` },
+                { type: "rows", rows: lrows },
+                { type: "steps", steps: ["Print the PDF at 100% (do not scale it).", "Attach the label flat to the outside of the box, without covering the barcode.", "Send the item back with any carrier. Return postage is not included.", "Keep your carrier receipt and tracking number until the return is completed."] },
+                { type: "button", label: "View your order", url: `${siteUrl()}/order-link/${input.orderId}` },
+                { type: "note", text: "Questions? Reply to this email or call 604-445-0147." },
+              ],
+            }),
+            attachments: [{ filename: labelName, content: labelPdf, contentType: "application/pdf" }],
+          });
+          results.push("return label emailed");
+        } catch (e) {
+          fail("customer (label)", e);
+        }
+      }
     } catch (e) {
       fail("customer", e);
     } else {
