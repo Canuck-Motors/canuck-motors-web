@@ -120,7 +120,6 @@ export async function updateReturnRequest(
   }
 
   let emailed = false;
-  let labelEmailed = false;
 
   // Approving a return: make sure the label is saved with it. The customer already received the label
   // when they submitted the request, so the approval email is just the status update and your note.
@@ -138,7 +137,7 @@ export async function updateReturnRequest(
     }
   }
 
-  if (email?.notify && !labelEmailed) {
+  if (email?.notify) {
     emailed = await queueReturnEmail(requestId, "return_update", {
       status,
       message: email.message || notes,
@@ -150,7 +149,7 @@ export async function updateReturnRequest(
   await logActivity(
     requestId,
     "status",
-    `Status set to ${status.replaceAll("_", " ")}${returnTrackingNumber ? `, tracking ${returnTrackingNumber}` : ""}${notes ? ", note saved" : ""}${labelEmailed ? ", return label saved and emailed" : emailed ? ", customer emailed" : ""}`
+    `Status set to ${status.replaceAll("_", " ")}${returnTrackingNumber ? `, tracking ${returnTrackingNumber}` : ""}${notes ? ", note saved" : ""}${emailed ? ", customer emailed" : ""}`
   );
   revalidatePath("/admin/returns");
 }
