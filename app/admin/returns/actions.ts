@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { emailOrderEvent } from "@/lib/order-status-email";
-import { processNotificationOutbox } from "@/lib/notifications";
+import { sendNotificationOnce } from "@/lib/notifications";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createStripeAmountCheckoutSession, createStripeRefund } from "@/lib/stripe";
 import { createAmazonMcfReturn, syncAmazonMcfReturn } from "@/lib/amazon-mcf-returns";
@@ -47,7 +47,7 @@ async function logActivity(requestId: string, action: string, detail: string) {
   }
 }
 
-// Queue an email to the customer (sent by the SMTP notification worker).
+// Emails the customer once, right away (recorded in notification_outbox as sent, never re-queued).
 async function queueReturnEmail(
   requestId: string,
   eventType: "return_update" | "return_instructions",
@@ -64,13 +64,11 @@ async function queueReturnEmail(
     const email = (order as { customer_email?: string } | undefined)?.customer_email;
     if (!row || !email) return false;
 
-    const { error } = await admin.from("notification_outbox").insert({
-      order_id: row.order_id,
-      user_id: row.user_id ?? null,
-      channel: "email",
-      event_type: eventType,
+    await sendNotificationOnce({
+      orderId: row.order_id,
+      userId: row.user_id ?? null,
       recipient: email,
-      template_key: eventType,
+      eventType,
       payload: {
         ...payload,
         order_number: (order as { order_number?: string } | undefined)?.order_number ?? "",
@@ -87,19 +85,10 @@ async function queueReturnEmail(
         }),
       },
     });
-    if (error) {
-      console.error("[returns] could not queue email:", error.message);
-      return false;
-    }
-    // Send right away instead of waiting for the scheduled job (which does not run locally).
-    try {
-      const r = await processNotificationOutbox(10);
-      console.log("[returns] email flush:", JSON.stringify(r));
-    } catch (e) {
-      console.error("[returns] could not send queued email now:", e);
-    }
+    console.log("[returns] email sent:", eventType, email);
     return true;
-  } catch {
+  } catch (e) {
+    console.error("[returns] email failed:", e instanceof Error ? e.message : e);
     return false;
   }
 }
@@ -163,7 +152,7 @@ export async function updateReturnRequest(
   if (email?.notify && !labelEmailed) {
     emailed = await queueReturnEmail(requestId, "return_update", {
       status,
-      message: email.message,
+      message: email.message || notes,
       carrier: returnCarrier || "",
       tracking: returnTrackingNumber || "",
     });

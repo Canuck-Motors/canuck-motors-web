@@ -306,6 +306,46 @@ async function sendWhatsApp(row: OutboxRow) {
   return String(payload?.messages?.[0]?.id || "");
 }
 
+// Sends ONE email right now, exactly once, and records it. It never touches other queued rows,
+// so old stuck or failed notifications are not re-sent to customers by accident.
+export async function sendNotificationOnce(input: {
+  orderId: string | null;
+  userId: string | null;
+  recipient: string;
+  eventType: string;
+  payload: Record<string, unknown>;
+}) {
+  const admin = createAdminClient();
+  // Saved as already sent BEFORE sending, so no background worker can pick it up and send it a second time.
+  const { data: saved, error } = await admin
+    .from("notification_outbox")
+    .insert({
+      order_id: input.orderId,
+      user_id: input.userId,
+      channel: "email",
+      event_type: input.eventType,
+      recipient: input.recipient,
+      template_key: input.eventType,
+      payload: input.payload,
+      status: "sent",
+      sent_on: new Date().toISOString(),
+    })
+    .select("id, channel, recipient, event_type, template_key, payload, attempts")
+    .single();
+  if (error || !saved) throw new Error(error?.message || "Could not record the notification.");
+
+  try {
+    const providerMessageId = await sendEmail({ ...(saved as OutboxRow), attempts: 0 });
+    if (providerMessageId) await admin.from("notification_outbox").update({ provider_message_id: providerMessageId }).eq("id", saved.id);
+  } catch (e) {
+    await admin
+      .from("notification_outbox")
+      .update({ status: "suppressed", last_error: e instanceof Error ? e.message : "Send failed" })
+      .eq("id", saved.id);
+    throw e;
+  }
+}
+
 export async function processNotificationOutbox(limit = 50) {
   const admin = createAdminClient();
 
