@@ -148,6 +148,9 @@ export default function OrdersManager({
   const [filter, setFilter] = useState<Filter>("toship");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
+  // "Today" is read in the browser after load: Date.now() during the server render is not allowed
+  const [nowMs, setNowMs] = useState(0);
+  useEffect(() => setNowMs(Date.now()), []);
   const [msg, setMsg] = useState<string | null>(null);
   // Opened from an email link (?order=CM-...): show all orders, open that one and scroll to it
   const focused = useRef(false);
@@ -508,7 +511,7 @@ export default function OrdersManager({
                           })}
                         </div>
                         {isToShip(o) && (() => {
-                          const days = Math.floor((Date.now() - new Date(o.createdOn).getTime()) / 86400000);
+                          const days = nowMs ? Math.floor((nowMs - new Date(o.createdOn).getTime()) / 86400000) : 0;
                           return days >= 1 ? (
                             <div className={`pl-6 text-xs font-bold ${days >= 3 ? "text-red-700" : "text-amber-700"}`}>
                               Waiting {days} day{days === 1 ? "" : "s"}

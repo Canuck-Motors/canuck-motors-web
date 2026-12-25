@@ -85,7 +85,6 @@ type Filter = "action" | "review" | "waiting" | "refund" | "exchange" | "done" |
 const label = (s: string) => s.replaceAll("_", " ");
 const money = (n: number, c = "CAD") =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: c }).format(n);
-const days = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
 
 // New return requests and exchange work that need admin review.
 const NEEDS_ACTION = ["requested", "exchange_processing"];
@@ -161,6 +160,10 @@ export default function ReturnsManager({
   returnGoEnabled: boolean;
   returnGoConfigured: boolean;
 }) {
+  // "Today" is read in the browser after load: Date.now() during the server render is not allowed
+  const [now, setNow] = useState(0);
+  useEffect(() => setNow(Date.now()), []);
+  const days = (iso: string) => (now ? Math.floor((now - new Date(iso).getTime()) / 86400000) : 0);
   const [rows, setRows] = useState(initial);
   useEffect(() => setRows(initial), [initial]);
   const [q, setQ] = useState("");
@@ -213,7 +216,8 @@ export default function ReturnsManager({
       open: scoped.filter(isOpen).length,
       all: scoped.length,
     }),
-    [scoped]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [now, scoped]
   );
 
   const summary = useMemo(() => {
@@ -226,7 +230,8 @@ export default function ReturnsManager({
       overdue: openRows.filter((r) => days(r.requestedOn) > OVERDUE_DAYS).length,
       all: scoped.length,
     };
-  }, [scoped]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, scoped]);
 
   const report = useMemo(() => {
     const top = (keyOf: (r: ReturnRow) => string[]) => {
@@ -259,7 +264,8 @@ export default function ReturnsManager({
         .toLowerCase()
         .includes(term);
     });
-  }, [scoped, q, filter]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, scoped, q, filter]);
 
   const downloadCsv = () => {
     const esc = (v: string | number) => {
