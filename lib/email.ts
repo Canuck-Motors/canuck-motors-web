@@ -1,4 +1,6 @@
 import nodemailer from "nodemailer";
+import MailComposer from "nodemailer/lib/mail-composer";
+import { ImapFlow } from "imapflow";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -109,7 +111,7 @@ export async function sendAppEmail(message: EmailMessage) {
     }
   }
 
-  const result = await transporter.sendMail({
+  const mail = {
     from,
     to: message.to,
     subject: message.subject,
@@ -119,7 +121,41 @@ export async function sendAppEmail(message: EmailMessage) {
     ...(process.env.EMAIL_REPLY_TO
       ? { replyTo: process.env.EMAIL_REPLY_TO }
       : {}),
-  });
+  };
+  const result = await transporter.sendMail(mail);
+
+  // SMTP does not file a copy in the mailbox's Sent folder, so put one there ourselves.
+  // Best effort: a problem here must never make a sent email look like it failed.
+  await saveToSent({ ...mail, messageId: result.messageId }, options.auth as { user: string; pass: string }, options.host as string).catch((e) =>
+    console.error("Could not save the email to the Sent folder:", e instanceof Error ? e.message : e),
+  );
 
   return String(result.messageId || "");
+}
+
+async function saveToSent(mail: Record<string, unknown>, auth: { user: string; pass: string }, smtpHost: string) {
+  if (process.env.IMAP_SAVE_SENT === "false") return;
+  const host = process.env.IMAP_HOST?.trim() || smtpHost.replace(/^smtp[.-]/i, "imap.");
+  const port = Number(process.env.IMAP_PORT || 993);
+  const raw = await new MailComposer(mail as never).compile().build();
+  const client = new ImapFlow({
+    host,
+    port,
+    secure: process.env.IMAP_SECURE ? process.env.IMAP_SECURE === "true" : port === 993,
+    auth: { user: auth.user, pass: auth.pass },
+    logger: false,
+    socketTimeout: 15000,
+  });
+  client.on("error", () => undefined);
+  await client.connect();
+  try {
+    let folder = process.env.IMAP_SENT_FOLDER?.trim();
+    if (!folder) {
+      const boxes = await client.list();
+      folder = boxes.find((b) => b.specialUse === "\\Sent")?.path ?? boxes.find((b) => /^(sent|sent items|sent mail)$/i.test(b.name))?.path ?? "Sent";
+    }
+    await client.append(folder, raw, ["\\Seen"]);
+  } finally {
+    await client.logout().catch(() => undefined);
+  }
 }
