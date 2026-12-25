@@ -224,6 +224,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
                     style={{ left: ph.x, top: ph.y, width: ph.w / ph.sourceScale, height: ph.h / ph.sourceScale }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={near ? ph.src : undefined} alt="" draggable={false} decoding="async"
+                      style={{ clipPath: ph.clipPath ? `path("${ph.clipPath}")` : undefined }}
                       className="pointer-events-none h-full w-full max-w-none select-none" />
                   </div>
                 );

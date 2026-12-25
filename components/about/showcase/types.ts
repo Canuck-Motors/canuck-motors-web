@@ -21,7 +21,7 @@ export type Layer = {
   /** Degrees of spin over the whole scroll (0 = static). */
   spin?: number;
   /** A real photo drawn as one flat card (no stacked side walls). Positions are in stage px; `lift` is the vertical offset when assembled. */
-  photo?: { src: string; sourceScale?: number; x: number; y: number; w: number; h: number; lift: number };
+  photo?: { src: string; sourceScale?: number; clipPath?: string; x: number; y: number; w: number; h: number; lift: number };
 };
 
 /** Camera pose at a point in the scroll (p = 0..1). */

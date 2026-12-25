@@ -1,3 +1,4 @@
+import { padContours } from "./padContours";
 import type { ProductDef } from "./types";
 
 // Real product photos (cut out of one exploded-view shot, 1536 x 1024), drawn at 0.47 scale.
@@ -6,7 +7,7 @@ const STAGE_W = Math.round(1536 * F);
 const STAGE_H = Math.round(1024 * F);
 const ASSEMBLED_Y = 851; // centre of the finished pad in the source photo
 
-type Part = { id: string; label: string; box: [number, number, number, number]; z: number; ez: number };
+type Part = { id: keyof typeof padContours; label: string; box: [number, number, number, number]; z: number; ez: number };
 const PARTS: Part[] = [
   { id: "friction", label: "Friction compound", box: [312, 11, 911, 244], z: -40, ez: -120 },
   { id: "shimBack", label: "Steel shim", box: [322, 252, 892, 110], z: -20, ez: -60 },
@@ -28,6 +29,7 @@ const layers: ProductDef["layers"] = PARTS.map((p) => {
     face: null,
     photo: {
       sourceScale: F,
+      clipPath: padContours[p.id],
       src: `/about/pad/${p.id}.webp`,
       x: x * F,
       y: y * F,
