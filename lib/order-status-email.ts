@@ -114,7 +114,12 @@ export async function emailReturnSubmitted(input: {
     const results: string[] = [];
 
     const to = String(order?.customer_email ?? "").trim();
-    if (to) {
+    const fail = (who: string, e: unknown) => {
+      const m = e instanceof Error ? e.message : String(e);
+      console.error(`Return email to ${who} failed:`, m);
+      results.push(`${who} NOT emailed (${m})`);
+    };
+    if (to) try {
       const rows: [string, string][] = [["Order", number], ["Request", kind === "exchange" ? "Exchange" : "Return"], ["Reason", reason]];
       await sendAppEmail({
         department: "returns",
@@ -141,12 +146,14 @@ export async function emailReturnSubmitted(input: {
         }),
       });
       results.push(`customer emailed at ${to}`);
+    } catch (e) {
+      fail("customer", e);
     } else {
       results.push("order has no customer email");
     }
 
     const staff = process.env.RETURNS_NOTIFY_EMAIL?.trim() || "returns@canuckmotors.ca";
-    await sendAppEmail({
+    try { await sendAppEmail({
       department: "returns",
       to: staff,
       subject: `New ${kind} request - Order ${number}`,
@@ -163,6 +170,9 @@ export async function emailReturnSubmitted(input: {
       }),
     });
     results.push(`team alerted at ${staff}`);
+    } catch (e) {
+      fail("team", e);
+    }
     return results.join(", ");
   } catch (error) {
     console.error("Return submitted email failed:", error);

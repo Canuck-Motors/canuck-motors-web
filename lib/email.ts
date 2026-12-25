@@ -145,6 +145,8 @@ async function saveToSent(mail: Record<string, unknown>, auth: { user: string; p
     auth: { user: auth.user, pass: auth.pass },
     logger: false,
     socketTimeout: 15000,
+    greetingTimeout: 10000,
+    connectionTimeout: 10000,
   });
   client.on("error", () => undefined);
   await client.connect();
