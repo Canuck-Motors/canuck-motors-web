@@ -107,13 +107,14 @@ export async function researchStep(mode: BlogMode | "auto", topicHint: string): 
         ? `Research a practical buying-guide topic: how a car owner picks the RIGHT part when several versions exist for the same vehicle (engine size, position front/rear, trim, kit vs single part, fitment differences). Use web search for accurate technical facts.`
         : `The admin wants an article about the topic below. Decide whether it is a news explainer (then find the recent, reliable news with web search) or a practical buying guide (then research accurate technical facts and what differs between versions of the part). Use web search.`;
   const user = `${task}
-${topicHint ? `Topic requested by the admin: ${topicHint}` : "Choose the topic yourself."}
+${topicHint ? `Topic requested by the admin: "${topicHint}"
+IMPORTANT: write about EXACTLY this topic. Do not replace it, broaden it or switch to a different subject. Research it and angle it for car owners buying auto parts (what the topic means for their vehicle, the parts involved, how to choose, maintain or replace them). The article is about the admin's topic, not a topic you prefer.` : "Choose the topic yourself."}
 Store categories: ${ctx.categories.map((c) => c.category_name).join(", ") || "n/a"}.
 Blog posts we already have (do not repeat): ${ctx.existing.join(" | ") || "none"}.
 
 Reply in exactly this form:
 MODE: <guide or news>
-TOPIC: <working article topic, one line>
+TOPIC: <the article topic in one line. If the admin gave a topic, keep it as given (only fix spelling and capitalization); never change what it is about>
 VEHICLE: <make | model if the topic is about ONE specific vehicle, e.g. "Ford | Mustang" or "Ford | F-150"; otherwise "none">
 PART: <the part in 1-3 words, e.g. "water pump", "brake pad", or "none">
 PHOTO: <2-4 word stock-photo search for a photo that clearly SHOWS a CAR, TRUCK or VAN (a whole vehicle seen from outside, never a close-up, badge, dashboard or part, never scenery). If the topic names a vehicle, use ONLY the vehicle and its body type (e.g. "ford mustang car", "ford f-150 truck", "dodge grand caravan minivan"), never the part. Otherwise a general vehicle or garage scene such as "car engine bay" or "mechanic garage">
@@ -128,7 +129,8 @@ NOTES:
     res = await ask(system, user + "\nWeb search is unavailable: use only well-established knowledge and avoid dates or news claims.", { maxTokens: 3000 });
   }
 
-  const topic = (res.text.match(/^TOPIC:\s*(.+)$/im)?.[1] ?? topicHint ?? "").trim();
+  // The admin's own topic always wins; the AI only picks a topic when none was given
+  const topic = (topicHint.trim() || (res.text.match(/^TOPIC:\s*(.+)$/im)?.[1] ?? "")).trim();
 
   const photoQuery = (res.text.match(/^PHOTO:\s*(.+)$/im)?.[1] ?? topic).trim();
   const vehLine = (res.text.match(/^VEHICLE:\s*(.+)$/im)?.[1] ?? "none").trim();
@@ -234,7 +236,7 @@ export async function tailorStep(r: Research): Promise<Draft> {
   const system = `You write blog articles for Canuck Motors that rank in Google and get quoted by AI assistants (ChatGPT, Gemini, Perplexity). ${BRAND} Today is ${today()}.`;
   const user = `Write the article from this research.
 
-TOPIC: ${r.topic}
+TOPIC (the admin chose this topic: the article must be about exactly this, written for car owners and tied to auto parts): ${r.topic}
 TYPE: ${r.mode === "news" ? "news explainer: what happened, why it matters to Canadian drivers, what to do" : "buying guide: how to choose the right part when there are several options"}
 
 RESEARCH NOTES:
