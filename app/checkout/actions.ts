@@ -34,16 +34,6 @@ export async function beginCheckout(formData: FormData) {
     );
   }
 
-  // Items ticked in the cart (all of them when the field is missing)
-  const selectedRaw = formData.get("selected");
-  const selectedIds =
-    typeof selectedRaw === "string" && selectedRaw.trim()
-      ? [...new Set(selectedRaw.split(",").map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0))]
-      : [];
-  if (typeof selectedRaw === "string" && !selectedIds.length) {
-    redirect(`/cart?checkout_error=${encodeURIComponent("Tick at least one item to order.")}`);
-  }
-
   const wantsUber = formData.get("delivery_method") === "uber";
   const field = (k: string) => String(formData.get(`u_${k}`) ?? "").trim();
   const uberDropoff = {
@@ -142,14 +132,13 @@ export async function beginCheckout(formData: FormData) {
         country: "CA",
       };
     }
-    const q = await quoteStandardForCart(supabase, authData.user.id, shipTo!.postal_code, selectedIds);
+    const q = await quoteStandardForCart(supabase, authData.user.id, shipTo!.postal_code);
     if (!q.ok) fail(q.message);
     stdQuote = q as Extract<ShippingQuote, { ok: true }>;
   }
 
   const { data: prepared, error: prepareError } = await supabase.rpc(
-    "prepare_checkout_order",
-    { p_product_ids: selectedIds.length ? selectedIds : null }
+    "prepare_checkout_order"
   );
 
   if (prepareError || !prepared?.[0]) {
