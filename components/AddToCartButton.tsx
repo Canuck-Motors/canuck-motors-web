@@ -20,7 +20,9 @@ export default function AddToCartButton({
 
   function fly() {
     const cart = document.querySelector<HTMLElement>("[data-cart-target]");
-    const photo = document.querySelector<HTMLImageElement>("[data-product-image] img");
+    // Inside Quick view, fly the photo that is in the window, not one from the page behind it
+    const scope: ParentNode = formRef.current?.closest('[role="dialog"]') ?? document;
+    const photo = scope.querySelector<HTMLImageElement>("[data-product-image] img");
     const button = formRef.current?.querySelector("button");
     const from = (photo ?? button)?.getBoundingClientRect();
     if (!cart || !from) return 0;
