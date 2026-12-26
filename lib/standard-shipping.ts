@@ -87,7 +87,8 @@ function priceForMultipleParcels(rates: Rate[], unitWeightsKg: number[]): { cent
 export async function quoteStandardForCart(
   supabase: { from: (t: string) => any },
   userAuthId: string,
-  postalRaw: string
+  postalRaw: string,
+  onlyProductIds?: number[]
 ): Promise<ShippingQuote> {
   if (!isPostalCode(postalRaw)) {
     return { ok: false, message: "Enter a valid Canadian postal code to see the shipping price." };
@@ -100,7 +101,11 @@ export async function quoteStandardForCart(
   if (!profile) return { ok: false, message: "Customer profile is unavailable." };
   const { data: cart } = await supabase.from("carts").select("id").eq("user_id", profile.id).eq("status", "active").maybeSingle();
   if (!cart) return { ok: false, message: "Your cart is empty." };
-  const { data: items } = await supabase.from("cart_items").select("product_id, quantity").eq("cart_id", cart.id);
+  const { data: allItems } = await supabase.from("cart_items").select("product_id, quantity").eq("cart_id", cart.id);
+  // Only the ticked items are being ordered, so only they count toward weight and shipping
+  const items = onlyProductIds?.length
+    ? (allItems ?? []).filter((i: { product_id: number }) => onlyProductIds.includes(i.product_id))
+    : allItems;
   if (!items?.length) return { ok: false, message: "Your cart is empty." };
 
   const { data: products } = await supabase

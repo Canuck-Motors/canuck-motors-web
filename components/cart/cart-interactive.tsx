@@ -87,7 +87,13 @@ export default function CartInteractive({
   const stdPostal = shipTo === "account" ? shipPostalDefault : other.postal;
   const [stdFeeCents, setStdFeeCents] = useState<number | null>(null);
   const [stdMsg, setStdMsg] = useState<string | null>(null);
-  const qtySig = lines.map((l) => `${l.id}:${l.quantity}`).join(",");
+  // Items the customer has un-ticked (everything is ticked by default, new items too)
+  const [unticked, setUnticked] = useState<number[]>([]);
+  const selectedLines = lines.filter((l) => !unticked.includes(l.product_id));
+  const selectedIds = selectedLines.map((l) => l.product_id).join(",");
+  const toggleLine = (productId: number) =>
+    setUnticked((u) => (u.includes(productId) ? u.filter((x) => x !== productId) : [...u, productId]));
+  const qtySig = selectedLines.map((l) => `${l.id}:${l.quantity}`).join(",");
   useEffect(() => {
     if (delivery.method !== "standard") return;
     const clean = stdPostal.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -98,7 +104,7 @@ export default function CartInteractive({
     }
     let cancelled = false;
     const t = setTimeout(async () => {
-      const r = await quoteStandardShipping(clean);
+      const r = await quoteStandardShipping(clean, selectedLines.map((l) => l.product_id));
       if (cancelled) return;
       if (r.ok) {
         setStdFeeCents(r.feeCents);
@@ -111,7 +117,8 @@ export default function CartInteractive({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [stdPostal, delivery.method, qtySig]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stdPostal, delivery.method, qtySig, selectedIds]);
   const uberReady = (delivery.method === "standard" && stdFeeCents != null && (shipTo === "account" || otherComplete)) || (delivery.feeCents != null && !!delivery.fields.name.trim() && delivery.fields.phone.replace(/\D/g, "").length >= 10);
   const deliveryFee =
     delivery.method === "uber"
@@ -119,7 +126,7 @@ export default function CartInteractive({
       : stdFeeCents != null ? stdFeeCents / 100 : 0;
   const [shake, setShake] = useState(false);
   const fitRef = useRef<HTMLDivElement>(null);
-  const itemCount = lines.reduce((n, l) => n + l.quantity, 0);
+  const itemCount = selectedLines.reduce((n, l) => n + l.quantity, 0);
 
   const timersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const versionsRef = useRef(new Map<number, number>());
@@ -138,14 +145,15 @@ export default function CartInteractive({
 
   const subtotal = useMemo(
     () =>
-      lines.reduce(
+      selectedLines.reduce(
         (sum, line) => sum + line.product.price * line.quantity,
         0,
       ),
-    [lines],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lines, unticked],
   );
 
-  const stockProblem = lines.some((l) => l.available != null && l.quantity > l.available);
+  const stockProblem = selectedLines.some((l) => l.available != null && l.quantity > l.available);
   const hasPendingChanges = Object.values(saveStates).some(
     (state) => state === "saving" || state === "idle",
   );
@@ -279,8 +287,20 @@ export default function CartInteractive({
           return (
             <article
               key={line.id}
-              className="group grid gap-4 rounded-[24px] border border-black/5 bg-white p-4 shadow-[0_12px_34px_rgba(0,0,0,0.05)] transition duration-300 hover:-translate-y-0.5 hover:border-brand/25 hover:shadow-[0_18px_46px_rgba(0,0,0,0.09)] sm:grid-cols-[112px_1fr_auto] sm:p-5"
+              className={`group relative grid gap-4 rounded-[24px] border bg-white p-4 shadow-[0_12px_34px_rgba(0,0,0,0.05)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_46px_rgba(0,0,0,0.09)] sm:grid-cols-[112px_1fr_auto] sm:p-5 ${unticked.includes(line.product_id) ? "border-black/5 opacity-60" : "border-brand/40"}`}
             >
+              <label className="absolute left-2 top-2 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/95 shadow-md ring-1 ring-black/10 sm:left-3 sm:top-3" title="Tick to include this item in your order">
+                <input
+                  type="checkbox"
+                  checked={!unticked.includes(line.product_id)}
+                  onChange={() => toggleLine(line.product_id)}
+                  aria-label={`Order ${line.product.display_name}`}
+                  className="peer sr-only"
+                />
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-black/25 text-transparent transition peer-checked:border-brand peer-checked:bg-brand peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand/50">
+                  <Check className="h-4 w-4" strokeWidth={3} />
+                </span>
+              </label>
               {line.product.image_url ? (
                 <Link
                   href={line.product.href}
@@ -480,7 +500,7 @@ export default function CartInteractive({
           </div>
 
           <ul className="mt-5 space-y-2 border-b border-white/10 pb-4 text-sm">
-            {lines.map((line) => (
+            {selectedLines.map((line) => (
               <li key={line.id} className="flex items-start justify-between gap-3">
                 <span className="min-w-0 text-white/80">
                   <span className="line-clamp-2">{line.product.display_name}</span>
@@ -571,6 +591,7 @@ export default function CartInteractive({
           </div>
 
           <form action={beginCheckout}>
+            <input type="hidden" name="selected" value={selectedIds} />
             <input type="hidden" name="fit_confirmed" value={fitConfirmed ? "yes" : "no"} />
             <input type="hidden" name="delivery_method" value={delivery.method} />
             <input type="hidden" name="s_mode" value={shipTo} />
@@ -588,8 +609,8 @@ export default function CartInteractive({
               Object.entries(delivery.fields).map(([k, v]) => <input key={k} type="hidden" name={`u_${k}`} value={v} />)}
             <button
               type="submit"
-              disabled={hasPendingChanges || !uberReady || stockProblem || !fitConfirmed}
-              aria-disabled={hasPendingChanges || !uberReady || stockProblem || !fitConfirmed}
+              disabled={hasPendingChanges || !uberReady || stockProblem || !fitConfirmed || selectedLines.length === 0}
+              aria-disabled={hasPendingChanges || !uberReady || stockProblem || !fitConfirmed || selectedLines.length === 0}
               className="cm-button-primary mt-3.5 w-full gap-2 py-3 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Lock className="h-4 w-4" />
