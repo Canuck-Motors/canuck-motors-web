@@ -1,11 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-// Flies a copy of the product photo into the header cart, bumps the cart,
-// then submits the real "add to cart" action. Purely visual: the button works
-// the same without JavaScript, and the animation is skipped for people who
-// prefer reduced motion.
+// Add to Cart with a clear confirmation: the button turns green, a check mark draws itself,
+// "Added to cart" pops in and a small burst of sparks plays around it. The cart in the
+// header also bumps (through the "cm-cart-added" event). Respects reduced motion.
 export default function AddToCartButton({
   action,
   label = "Add to Cart",
@@ -13,190 +12,80 @@ export default function AddToCartButton({
   action: () => void | { error?: string } | Promise<void | { error?: string }>;
   label?: string;
 }) {
-  const formRef = useRef<HTMLFormElement>(null);
-  const ready = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  function fly() {
-    const cart = document.querySelector<HTMLElement>("[data-cart-target]");
-    // Inside Quick view, fly the photo that is in the window, not one from the page behind it
-    const scope: ParentNode = formRef.current?.closest('[role="dialog"]') ?? document;
-    const photo = scope.querySelector<HTMLImageElement>("[data-product-image] img");
-    const button = formRef.current?.querySelector("button");
-    const from = (photo ?? button)?.getBoundingClientRect();
-    if (!cart || !from) return 0;
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
-    const to = cart.getBoundingClientRect();
-    const size = Math.min(from.width, 160);
-    const startX = from.left + from.width / 2 - size / 2;
-    const startY = from.top + from.height / 2 - size / 2;
-    const endX = to.left + to.width / 2 - size / 2;
-    const endY = to.top + to.height / 2 - size / 2;
-
-    const ghost = document.createElement("div");
-    ghost.setAttribute("aria-hidden", "true");
-    Object.assign(ghost.style, {
-      position: "fixed",
-      left: `${startX}px`,
-      top: `${startY}px`,
-      width: `${size}px`,
-      height: `${size}px`,
-      zIndex: "9999",
-      pointerEvents: "none",
-      borderRadius: "16px",
-      background: photo?.src
-        ? `#fff url("${photo.src}") center / contain no-repeat`
-        : "hsl(var(--brand))",
-      boxShadow: "0 12px 30px rgba(0,0,0,0.25)",
-      border: "2px solid hsl(var(--brand))",
-    });
-    document.body.appendChild(ghost);
-
-    // Curved flight: the photo spins and shrinks along an arc, leaving a glowing trail,
-    // then the cart pops with a ripple ring and a burst of sparks.
-    const dur = 900;
-    const sx = startX + size / 2;
-    const sy = startY + size / 2;
-    const ex = endX + size / 2;
-    const ey = endY + size / 2;
-    const cx = (sx + ex) / 2 - 40;
-    const cy = Math.min(sy, ey) - 140;
-    const t0 = performance.now();
-    let lastDot = 0;
-
-    const dot = (x: number, y: number, s2: number) => {
-      const d = document.createElement("div");
-      d.setAttribute("aria-hidden", "true");
-      Object.assign(d.style, {
-        position: "fixed",
-        left: `${x - s2 / 2}px`,
-        top: `${y - s2 / 2}px`,
-        width: `${s2}px`,
-        height: `${s2}px`,
-        borderRadius: "50%",
-        background: "hsl(var(--brand))",
-        boxShadow: "0 0 14px 4px hsl(var(--brand) / 0.55)",
-        zIndex: "9998",
-        pointerEvents: "none",
-      });
-      document.body.appendChild(d);
-      d.animate([{ opacity: 0.9, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.1)" }], { duration: 450, easing: "ease-out" }).onfinish = () => d.remove();
-    };
-
-    const burst = () => {
-      const c = cart.getBoundingClientRect();
-      const x = c.left + c.width / 2;
-      const y = c.top + c.height / 2;
-      const ring = document.createElement("div");
-      ring.setAttribute("aria-hidden", "true");
-      Object.assign(ring.style, {
-        position: "fixed",
-        left: `${x - 20}px`,
-        top: `${y - 20}px`,
-        width: "40px",
-        height: "40px",
-        borderRadius: "50%",
-        border: "3px solid hsl(var(--brand))",
-        zIndex: "9999",
-        pointerEvents: "none",
-      });
-      document.body.appendChild(ring);
-      ring.animate([{ transform: "scale(0.4)", opacity: 1 }, { transform: "scale(2.6)", opacity: 0 }], { duration: 600, easing: "ease-out" }).onfinish = () => ring.remove();
-
-      const colors = ["hsl(var(--brand))", "#fbbf24", "#ffffff", "#22c55e"];
-      for (let i = 0; i < 16; i++) {
-        const sp = document.createElement("div");
-        sp.setAttribute("aria-hidden", "true");
-        const ang = (Math.PI * 2 * i) / 16 + Math.random() * 0.3;
-        const dist = 38 + Math.random() * 34;
-        Object.assign(sp.style, {
-          position: "fixed",
-          left: `${x - 3}px`,
-          top: `${y - 3}px`,
-          width: "6px",
-          height: "6px",
-          borderRadius: i % 2 ? "50%" : "2px",
-          background: colors[i % colors.length],
-          zIndex: "9999",
-          pointerEvents: "none",
-        });
-        document.body.appendChild(sp);
-        sp.animate(
-          [
-            { transform: "translate(0,0) scale(1) rotate(0deg)", opacity: 1 },
-            { transform: `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px) scale(0.2) rotate(240deg)`, opacity: 0 },
-          ],
-          { duration: 650, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
-        ).onfinish = () => sp.remove();
-      }
-
-      cart.animate(
-        [
-          { transform: "scale(1) rotate(0deg)" },
-          { transform: "scale(1.35) rotate(-14deg)" },
-          { transform: "scale(0.9) rotate(10deg)" },
-          { transform: "scale(1.1) rotate(-4deg)" },
-          { transform: "scale(1) rotate(0deg)" },
-        ],
-        { duration: 550, easing: "ease-out" },
-      );
-    };
-
-    const step = (now: number) => {
-      const t = Math.min(1, (now - t0) / dur);
-      const e = t * t * (3 - 2 * t); // smooth start and end
-      const x = (1 - e) * (1 - e) * sx + 2 * (1 - e) * e * cx + e * e * ex;
-      const y = (1 - e) * (1 - e) * sy + 2 * (1 - e) * e * cy + e * e * ey;
-      const scale = 1 - 0.88 * e;
-      ghost.style.transform = `translate(${x - sx}px, ${y - sy}px) scale(${scale}) rotate(${e * 540}deg)`;
-      ghost.style.opacity = String(1 - 0.5 * e * e);
-      if (now - lastDot > 28) {
-        lastDot = now;
-        dot(x, y, 10 + 10 * (1 - e));
-      }
-      if (t < 1) requestAnimationFrame(step);
-      else {
-        ghost.remove();
-        burst();
-      }
-    };
-    requestAnimationFrame(step);
-    return dur + 20;
-  }
+  const sparks = Array.from({ length: 12 }, (_, i) => {
+    const ang = (Math.PI * 2 * i) / 12;
+    return { x: Math.cos(ang) * 46, y: Math.sin(ang) * 30, c: ["#22c55e", "#fbbf24", "#ffffff", "#16a34a"][i % 4], d: i * 12 };
+  });
 
   return (
     <form
-      ref={formRef}
       action={async () => {
+        setBusy(true);
+        setMessage(null);
         const result = await action();
         const err = result && typeof result === "object" && result.error ? result.error : null;
+        setBusy(false);
         setMessage(err);
         if (!err) {
           window.dispatchEvent(new Event("cm-cart-added"));
+          setAdded(true);
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => setAdded(false), 2200);
         }
       }}
-      onSubmit={(e) => {
-        if (ready.current) return; // the real submit, after the animation
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-        const wait = fly();
-        if (!wait) return;
-
-        e.preventDefault();
-        setBusy(true);
-        setTimeout(() => {
-          ready.current = true;
-          formRef.current?.requestSubmit();
-          ready.current = false;
-          // Put the button back so it can be used again (the page does not reload).
-          setTimeout(() => setBusy(false), 600);
-        }, wait);
-      }}
     >
-      <button type="submit" disabled={busy} className="cm-button-primary disabled:opacity-80">
-        {busy ? "Adding..." : label}
-      </button>
+      <style>{`
+        @keyframes cm-added-pop { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 65% { transform: scale(0.97); } 100% { transform: scale(1); } }
+        @keyframes cm-added-check { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+        @keyframes cm-added-text { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes cm-added-spark { 0% { transform: translate(0,0) scale(1); opacity: 1; } 100% { transform: translate(var(--sx), var(--sy)) scale(0.2); opacity: 0; } }
+        @media (prefers-reduced-motion: reduce) { .cm-added, .cm-added * { animation: none !important; } }
+      `}</style>
+      <div className="relative inline-block">
+        <button
+          type="submit"
+          disabled={busy || added}
+          aria-live="polite"
+          className={`cm-button-primary relative overflow-visible transition-colors duration-300 disabled:opacity-100 ${added ? "cm-added !border-green-600 !bg-green-600 !text-white" : ""} ${busy ? "opacity-80" : ""}`}
+          style={added ? { animation: "cm-added-pop 0.5s ease-out" } : undefined}
+        >
+          {added ? (
+            <span className="inline-flex items-center gap-2">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 12.5l5 5L20 6.5" strokeDasharray="24" strokeDashoffset="24" style={{ animation: "cm-added-check 0.45s 0.1s ease-out forwards" }} />
+              </svg>
+              <span style={{ animation: "cm-added-text 0.35s 0.1s ease-out both" }}>Added to cart</span>
+            </span>
+          ) : busy ? (
+            "Adding..."
+          ) : (
+            label
+          )}
+        </button>
+        {added && (
+          <span aria-hidden="true" className="cm-added pointer-events-none absolute inset-0">
+            {sparks.map((s, i) => (
+              <span
+                key={i}
+                className="absolute left-1/2 top-1/2 h-1.5 w-1.5 rounded-full"
+                style={{
+                  background: s.c,
+                  ["--sx" as string]: `${s.x * 1.6}px`,
+                  ["--sy" as string]: `${s.y * 1.6}px`,
+                  animation: `cm-added-spark 0.7s ${s.d}ms ease-out both`,
+                }}
+              />
+            ))}
+          </span>
+        )}
+      </div>
       {message && (
         <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700">
           {message}
