@@ -205,6 +205,8 @@ export default function CartInteractive({
 
     const quantity = Math.max(1, Math.min(99, Math.trunc(nextValue)));
     const line = lines.find((item) => item.id === itemId);
+    // Never let the customer add more than what is in stock
+    if (line && line.available != null && quantity > line.quantity && quantity > line.available) return;
     const overStock = line?.available != null && quantity > line.available;
 
     setLines((current) =>
@@ -353,7 +355,7 @@ export default function CartInteractive({
                     <button
                       type="button"
                       onClick={() => changeQuantity(line.id, line.quantity + 1)}
-                      disabled={line.quantity >= 99}
+                      disabled={line.quantity >= 99 || (line.available != null && line.quantity >= line.available)}
                       aria-label="Increase quantity"
                       title={
                         line.available != null && line.quantity >= line.available

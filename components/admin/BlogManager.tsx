@@ -349,9 +349,9 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
       </section>
 
       {preview && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4" onClick={() => setPreview(null)}>
+        <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-4" onClick={() => setPreview(null)}>
           <div className="my-8 w-full max-w-3xl rounded-[24px] bg-white p-6 md:p-10" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
               <h2 className="text-2xl font-black tracking-[-0.03em] text-ink">{preview.title}</h2>
               <div className="flex shrink-0 gap-2">
                 {preview.status !== "published" && (
