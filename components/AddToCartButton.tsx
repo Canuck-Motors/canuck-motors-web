@@ -53,34 +53,116 @@ export default function AddToCartButton({
     });
     document.body.appendChild(ghost);
 
-    const dx = endX - startX;
-    const dy = endY - startY;
-    const anim = ghost.animate(
-      [
-        { transform: "translate(0,0) scale(1) rotate(0deg)", opacity: 1 },
-        {
-          transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 70}px) scale(0.6) rotate(-8deg)`,
-          opacity: 1,
-          offset: 0.5,
-        },
-        { transform: `translate(${dx}px, ${dy}px) scale(0.12) rotate(12deg)`, opacity: 0.4 },
-      ],
-      { duration: 750, easing: "cubic-bezier(0.5, 0, 0.75, 0.4)", fill: "forwards" },
-    );
+    // Curved flight: the photo spins and shrinks along an arc, leaving a glowing trail,
+    // then the cart pops with a ripple ring and a burst of sparks.
+    const dur = 900;
+    const sx = startX + size / 2;
+    const sy = startY + size / 2;
+    const ex = endX + size / 2;
+    const ey = endY + size / 2;
+    const cx = (sx + ex) / 2 - 40;
+    const cy = Math.min(sy, ey) - 140;
+    const t0 = performance.now();
+    let lastDot = 0;
 
-    anim.onfinish = () => {
-      ghost.remove();
+    const dot = (x: number, y: number, s2: number) => {
+      const d = document.createElement("div");
+      d.setAttribute("aria-hidden", "true");
+      Object.assign(d.style, {
+        position: "fixed",
+        left: `${x - s2 / 2}px`,
+        top: `${y - s2 / 2}px`,
+        width: `${s2}px`,
+        height: `${s2}px`,
+        borderRadius: "50%",
+        background: "hsl(var(--brand))",
+        boxShadow: "0 0 14px 4px hsl(var(--brand) / 0.55)",
+        zIndex: "9998",
+        pointerEvents: "none",
+      });
+      document.body.appendChild(d);
+      d.animate([{ opacity: 0.9, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.1)" }], { duration: 450, easing: "ease-out" }).onfinish = () => d.remove();
+    };
+
+    const burst = () => {
+      const c = cart.getBoundingClientRect();
+      const x = c.left + c.width / 2;
+      const y = c.top + c.height / 2;
+      const ring = document.createElement("div");
+      ring.setAttribute("aria-hidden", "true");
+      Object.assign(ring.style, {
+        position: "fixed",
+        left: `${x - 20}px`,
+        top: `${y - 20}px`,
+        width: "40px",
+        height: "40px",
+        borderRadius: "50%",
+        border: "3px solid hsl(var(--brand))",
+        zIndex: "9999",
+        pointerEvents: "none",
+      });
+      document.body.appendChild(ring);
+      ring.animate([{ transform: "scale(0.4)", opacity: 1 }, { transform: "scale(2.6)", opacity: 0 }], { duration: 600, easing: "ease-out" }).onfinish = () => ring.remove();
+
+      const colors = ["hsl(var(--brand))", "#fbbf24", "#ffffff", "#22c55e"];
+      for (let i = 0; i < 16; i++) {
+        const sp = document.createElement("div");
+        sp.setAttribute("aria-hidden", "true");
+        const ang = (Math.PI * 2 * i) / 16 + Math.random() * 0.3;
+        const dist = 38 + Math.random() * 34;
+        Object.assign(sp.style, {
+          position: "fixed",
+          left: `${x - 3}px`,
+          top: `${y - 3}px`,
+          width: "6px",
+          height: "6px",
+          borderRadius: i % 2 ? "50%" : "2px",
+          background: colors[i % colors.length],
+          zIndex: "9999",
+          pointerEvents: "none",
+        });
+        document.body.appendChild(sp);
+        sp.animate(
+          [
+            { transform: "translate(0,0) scale(1) rotate(0deg)", opacity: 1 },
+            { transform: `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px) scale(0.2) rotate(240deg)`, opacity: 0 },
+          ],
+          { duration: 650, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+        ).onfinish = () => sp.remove();
+      }
+
       cart.animate(
         [
-          { transform: "scale(1)" },
-          { transform: "scale(1.25)" },
-          { transform: "scale(0.95)" },
-          { transform: "scale(1)" },
+          { transform: "scale(1) rotate(0deg)" },
+          { transform: "scale(1.35) rotate(-14deg)" },
+          { transform: "scale(0.9) rotate(10deg)" },
+          { transform: "scale(1.1) rotate(-4deg)" },
+          { transform: "scale(1) rotate(0deg)" },
         ],
-        { duration: 400, easing: "ease-out" },
+        { duration: 550, easing: "ease-out" },
       );
     };
-    return 760;
+
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / dur);
+      const e = t * t * (3 - 2 * t); // smooth start and end
+      const x = (1 - e) * (1 - e) * sx + 2 * (1 - e) * e * cx + e * e * ex;
+      const y = (1 - e) * (1 - e) * sy + 2 * (1 - e) * e * cy + e * e * ey;
+      const scale = 1 - 0.88 * e;
+      ghost.style.transform = `translate(${x - sx}px, ${y - sy}px) scale(${scale}) rotate(${e * 540}deg)`;
+      ghost.style.opacity = String(1 - 0.5 * e * e);
+      if (now - lastDot > 28) {
+        lastDot = now;
+        dot(x, y, 10 + 10 * (1 - e));
+      }
+      if (t < 1) requestAnimationFrame(step);
+      else {
+        ghost.remove();
+        burst();
+      }
+    };
+    requestAnimationFrame(step);
+    return dur + 20;
   }
 
   return (
