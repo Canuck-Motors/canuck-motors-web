@@ -287,9 +287,9 @@ export default function CartInteractive({
           return (
             <article
               key={line.id}
-              className={`group relative grid gap-4 rounded-[24px] border bg-white p-4 shadow-[0_12px_34px_rgba(0,0,0,0.05)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_46px_rgba(0,0,0,0.09)] sm:grid-cols-[112px_1fr_auto] sm:p-5 ${unticked.includes(line.product_id) ? "border-black/5 opacity-60" : "border-brand/40"}`}
+              className={`group flex items-center gap-3 rounded-[24px] border bg-white p-3 shadow-[0_12px_34px_rgba(0,0,0,0.05)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_46px_rgba(0,0,0,0.09)] sm:gap-4 sm:p-5 ${unticked.includes(line.product_id) ? "border-black/5 opacity-60" : "border-brand/40"}`}
             >
-              <label className="absolute left-2 top-2 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/95 shadow-md ring-1 ring-black/10 sm:left-3 sm:top-3" title="Tick to include this item in your order">
+              <label className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center" title="Tick to include this item in your order">
                 <input
                   type="checkbox"
                   checked={!unticked.includes(line.product_id)}
@@ -301,6 +301,7 @@ export default function CartInteractive({
                   <Check className="h-4 w-4" strokeWidth={3} />
                 </span>
               </label>
+              <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-[112px_1fr_auto]">
               {line.product.image_url ? (
                 <Link
                   href={line.product.href}
@@ -402,6 +403,7 @@ export default function CartInteractive({
 
               <div className="text-lg font-black text-ink sm:text-right" aria-live="polite">
                 ${(line.product.price * line.quantity).toFixed(2)}
+              </div>
               </div>
             </article>
           );
