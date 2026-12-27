@@ -114,18 +114,38 @@ async function fitmentOptions(
 ): Promise<Named[]> {
   // Supabase returns at most 1000 rows per request: read every page
   const data: any[] = [];
+  // Only offer vehicles that have at least one part we can really sell (active, not deleted).
+  // Hidden or discontinued parts must not lead the customer down a path with no result.
+  // If the database rejects this stricter query, fall back to the plain one so the finder keeps working.
+  let strict = true;
   for (let from = 0; from < 100000; from += 1000) {
-    let query = supabase
-      .from("vehicle_fitments")
-      .select(`${relation} ( id, ${nameColumn}, slug )`);
+    const build = (onlySellable: boolean) => {
+      let query = supabase
+        .from("vehicle_fitments")
+        .select(
+          onlySellable
+            ? `${relation} ( id, ${nameColumn}, slug ), product_fitments!inner ( products!inner ( id ) )`
+            : `${relation} ( id, ${nameColumn}, slug )`,
+        );
+      for (const [column, value] of Object.entries(filters)) {
+        query = Array.isArray(value)
+          ? query.in(column, value)
+          : query.eq(column, value);
+      }
+      if (onlySellable) {
+        query = query
+          .eq("product_fitments.products.is_active", true)
+          .eq("product_fitments.products.is_delete", false);
+      }
+      return query.order("id").range(from, from + 999);
+    };
 
-    for (const [column, value] of Object.entries(filters)) {
-      query = Array.isArray(value)
-        ? query.in(column, value)
-        : query.eq(column, value);
+    let res = await build(strict);
+    if (res.error && strict) {
+      console.error(`Sellable-only ${relation} lookup failed, using plain lookup:`, res.error.message);
+      strict = false;
+      res = await build(false);
     }
-
-    const res = await query.order("id").range(from, from + 999);
     if (res.error) {
       console.error(`Fitment ${relation} lookup failed:`, res.error.message);
       return [];
@@ -244,6 +264,7 @@ export async function findPartsForVehicle(params: {
   trim?: string;
   part?: string;
   anyEngine?: boolean; // customer does not know the engine: show parts for every engine
+  cylinders?: number; // from a VIN: tells apart two engines of the same size
 }) {
   const supabase = createPublicClient();
 
@@ -430,7 +451,17 @@ export async function findPartsForVehicle(params: {
       "",
     );
 
-    let matched = groups.filter((g) => g.key === wanted);
+    // Litres from a VIN ("5.0") against our names ("5L | V8 | 4951cc"): compare as numbers
+    const litres = /^\d+(\.\d+)?\s*l?$/i.test(params.engine.trim()) ? parseFloat(params.engine) : NaN;
+    let matched = Number.isFinite(litres)
+      ? groups.filter((g) => Math.abs(parseFloat(g.name) - litres) < 0.05)
+      : [];
+    if (matched.length > 1 && params.cylinders) {
+      const cyl = (n: string) => Number(n.match(/\b[VLIHW](\d{1,2})\b/i)?.[1] ?? NaN);
+      const byCyl = matched.filter((g) => cyl(g.name) === params.cylinders);
+      if (byCyl.length) matched = byCyl;
+    }
+    if (!matched.length) matched = groups.filter((g) => g.key === wanted);
     if (!matched.length && wanted.length >= 2) {
       matched = groups.filter((g) => g.key.includes(wanted));
     }
@@ -667,6 +698,9 @@ type VinDecoded = {
   drive?: string;
   engine_liters?: string;
   engine_description: string;
+  engine_cylinders?: number;
+  /** GAS / FLEX / DIESEL / ELECTRIC / HYBRID, as our engine names write it */
+  fuel?: string;
   body?: string;
 };
 
@@ -741,6 +775,17 @@ export async function decodeVin(raw: string): Promise<VinDecoded | VinFailure> {
       ]
         .filter(Boolean)
         .join(" "),
+      engine_cylinders: Number(cylinders) || undefined,
+      fuel: (() => {
+        const f = `${r.FuelTypePrimary ?? ""} ${r.FuelTypeSecondary ?? ""}`.toLowerCase();
+        if (/flexible|ffv|e85|ethanol/.test(f)) return "FLEX";
+        if (/hybrid/.test(f)) return "HYBRID";
+        if (/diesel/.test(f)) return "DIESEL";
+        if (/electric/.test(f) && !/gasoline/.test(f)) return "ELECTRIC";
+        if (/natural gas|cng/.test(f)) return "CNG";
+        if (/gasoline/.test(f)) return "GAS";
+        return undefined;
+      })(),
       body: String(r.BodyClass ?? "").trim() || undefined,
     };
   } catch (error) {
@@ -781,6 +826,7 @@ export async function findPartsByVin(vin: string, part?: string) {
     make: decoded.make,
     model: decoded.model,
     engine: decoded.engine_liters,
+    cylinders: decoded.engine_cylinders,
     part,
   });
 
@@ -850,4 +896,36 @@ export async function findVerifiedProductsForVehicle(
     if (out.length >= limit) break;
   }
   return out;
+}
+
+// "Will CM1253270 fit my 2012 Honda Civic?": is that part listed for ANY version
+// (engine / trim) of the vehicle? null = part or vehicle not found.
+export async function skuListedForVehicle(sku: string, year: number, make: string, model: string) {
+  const supabase = createPublicClient();
+  const n = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const { data: prod } = await supabase
+    .from("products")
+    .select("id, sku")
+    .eq("is_active", true)
+    .eq("is_delete", false)
+    .eq("sku_norm", sku.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+    .maybeSingle();
+  if (!prod) return null;
+  const [{ data: yr }, { data: makes }] = await Promise.all([
+    supabase.from("year").select("id").eq("year", year).maybeSingle(),
+    supabase.from("manufacturer").select("id, manufacturer_name"),
+  ]);
+  const mk = (makes ?? []).find((m: any) => n(m.manufacturer_name) === n(make));
+  if (!yr || !mk) return null;
+  const { data: models } = await supabase.from("models").select("id, model_name").eq("manufacturer_id", mk.id);
+  const md = (models ?? []).find((m: any) => n(m.model_name) === n(model));
+  if (!md) return null;
+  const { data: rows } = await supabase
+    .from("product_fitments")
+    .select("id, vehicle_fitments!inner ( year_id, model_id )")
+    .eq("product_id", prod.id)
+    .eq("vehicle_fitments.year_id", yr.id)
+    .eq("vehicle_fitments.model_id", md.id)
+    .limit(1);
+  return { sku: prod.sku as string, listed: (rows ?? []).length > 0 };
 }

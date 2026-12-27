@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 const usps = [
   {
     title: "Trusted Global Brands",
-    img: "/about/usp-1.jpg",
+    img: "https://images.pexels.com/photos/11455717/pexels-photo-11455717.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=900",
     body: [
       "Canuck Motors works with respected car parts manufacturers. Each brand is carefully chosen so our customers receive only the finest, renowned for innovation, precision and proven performance. Whether you need OEM-grade replacements or performance improvements, our lineup gives you direct access to trusted names.",
       "From brake systems to timing components, every manufacturer on our platform adheres to strict industry norms and compatibility standards, so all vehicle types perform optimally while staying safe and efficient.",
@@ -24,7 +24,7 @@ const usps = [
   },
   {
     title: "Performance Meets Value",
-    img: "/about/usp-2.jpg",
+    img: "https://images.pexels.com/photos/8478259/pexels-photo-8478259.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=900",
     body: [
       "We believe premium performance does not have to come at a premium price. Our manufacturer offerings include affordable options that do not sacrifice quality, whether you are a DIY enthusiast or a repair shop.",
       "With Canuck Motors, you are not just purchasing a part, you are making a wise investment: near-OEM quality at a fraction of the dealership price.",
@@ -32,7 +32,7 @@ const usps = [
   },
   {
     title: "Exact Fit. More Options. Zero Guesswork.",
-    img: "/about/usp-3.jpg",
+    img: "https://images.pexels.com/photos/4116193/pexels-photo-4116193.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=900",
     body: [
       "Skip the hassle of part mismatches. Every item is engineered for an exact fit, tailored to your vehicle's specifications, from brake pads to timing belts and more.",
       "Each brand is backed by detailed specifications and vehicle compatibility guides. Simply select your car, explore trusted brands, and confidently choose the correct part.",
@@ -234,7 +234,7 @@ export default function AboutManufacturerPage() {
                   alt={u.title}
                   fill
                   sizes="(min-width: 768px) 45vw, 100vw"
-                  className="object-contain p-2 mix-blend-multiply transition duration-700 group-hover:scale-110 group-hover:-rotate-2"
+                  className="object-cover transition duration-700 group-hover:scale-105"
                 />
               </div>
               <div className="relative">
@@ -258,16 +258,16 @@ export default function AboutManufacturerPage() {
           </h2>
           <div className="mt-8 grid gap-5 md:grid-cols-2">
             {[
-              ["/about/bearing.png", "Enhanced bearings", "Heat-treated bearings that run smooth and quiet at high speed."],
-              ["/about/waterseal.png", "Seal integrity", "Advanced seals keep coolant in and contamination out."],
+              ["https://images.unsplash.com/photo-1683308743837-e6ba8cdeb60a?auto=format&fit=crop&w=1400&q=80", "Enhanced bearings", "Heat-treated bearings that run smooth and quiet at high speed."],
+              ["https://images.pexels.com/photos/5158155/pexels-photo-5158155.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1400&h=788", "Seal integrity", "Advanced seals keep coolant in and contamination out."],
             ].map(([src, title, text]) => (
               <Link
                 key={title}
                 href="/about/product"
                 className="group relative overflow-hidden rounded-[28px] border border-black/5 bg-white shadow-[0_14px_40px_rgba(0,0,0,0.06)] transition duration-300 hover:-translate-y-1.5 hover:border-brand/30 hover:shadow-[0_24px_50px_rgba(214,40,40,0.14)]"
               >
-                <div className="relative aspect-[16/10] bg-[#f4f4f5]">
-                  <Image src={src} alt={title} fill sizes="(min-width: 768px) 45vw, 100vw" className="object-contain p-4 mix-blend-multiply transition duration-700 group-hover:scale-110" />
+                <div className="relative aspect-[16/10] overflow-hidden bg-ink">
+                  <Image src={src} alt={title} fill sizes="(min-width: 768px) 45vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
                 </div>
                 <div className="p-6">
                   <h3 className="text-xl font-black text-ink">{title}</h3>

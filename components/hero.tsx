@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { ChevronDown } from "lucide-react";
 import LoadingAnimation from "@/components/LoadingAnimation";
 import { createClient } from "@/lib/supabase/client";
@@ -69,6 +69,124 @@ async function fetchAllRows(
     if ((data ?? []).length < 1000) break;
   }
   return { data: all, error: null };
+}
+
+// Two background videos that take turns: when one ends, the other slides in from the right
+// (the first slides out to the left) and starts playing, then back again, forever.
+// Phones get their own (portrait) versions; larger screens get the wide ones.
+const HERO_CLIPS = {
+  wide: ["/hero/hero.mp4", "/hero/hero1.mp4"],
+  phone: ["/hero/hero-mobile1.1.mp4", "/hero/hero1-mobile.mp4"],
+};
+const SLIDE_MS = 900;
+
+function HeroVideo() {
+  const [clips, setClips] = useState(HERO_CLIPS.wide);
+  const videos = useRef<(HTMLVideoElement | null)[]>([null, null]);
+  const [pos, setPos] = useState([0, 101]); // translateX in % for each clip
+  const [still, setStill] = useState<number | null>(null); // clip that is jumping back to the right without animation
+  const active = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const apply = () => setClips(mq.matches ? HERO_CLIPS.phone : HERO_CLIPS.wide);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+
+  // Phones only autoplay a video that is really muted; React does not always set that attribute, so force it and call play().
+  useEffect(() => {
+    const vids = [...videos.current];
+    if (vids.some((v) => !v)) return;
+    const tryPlay = () => vids[active.current]?.play().catch(() => {});
+    vids.forEach((v) => {
+      if (!v) return;
+      v.muted = true;
+      v.defaultMuted = true;
+      v.setAttribute("muted", "");
+      v.setAttribute("playsinline", "");
+      v.addEventListener("loadeddata", tryPlay);
+    });
+    tryPlay();
+    // iOS only counts a finished tap (touchend / click) as permission to play.
+    const resume = () => {
+      tryPlay();
+      window.removeEventListener("touchend", resume);
+      window.removeEventListener("click", resume);
+    };
+    window.addEventListener("touchend", resume, { passive: true });
+    window.addEventListener("click", resume);
+    return () => {
+      vids.forEach((v) => v?.removeEventListener("loadeddata", tryPlay));
+      window.removeEventListener("touchend", resume);
+      window.removeEventListener("click", resume);
+    };
+  }, [clips]);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const handleEnded = (i: number) => {
+    if (i !== active.current) return;
+    const j = 1 - i;
+    active.current = j;
+    const next = videos.current[j];
+    if (next) {
+      next.currentTime = 0;
+      next.play().catch(() => {});
+    }
+    setPos((p) => {
+      const n = [...p];
+      n[i] = -101; // out to the left
+      n[j] = 0; // in from the right
+      return n;
+    });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      // Park the finished clip on the right again, with no animation, ready for its next turn.
+      setStill(i);
+      setPos((p) => {
+        const n = [...p];
+        n[i] = 101;
+        return n;
+      });
+      const v = videos.current[i];
+      if (v) {
+        v.pause();
+        v.currentTime = 0;
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() => setStill(null)));
+    }, SLIDE_MS + 50);
+  };
+
+  return (
+    <div className="absolute inset-0 -z-20 overflow-hidden" aria-hidden="true">
+      {clips.map((src, i) => (
+        <div
+          key={`${src}-${i}`}
+          className="absolute inset-0 overflow-hidden"
+          style={{
+            transform: `translate3d(${pos[i]}%, 0, 0)`,
+            transition: still === i ? "none" : `transform ${SLIDE_MS}ms cubic-bezier(0.77, 0, 0.18, 1)`,
+          }}
+        >
+          <video
+            ref={(el) => {
+              videos.current[i] = el;
+            }}
+            muted
+            playsInline
+            preload="auto"
+            onEnded={() => handleEnded(i)}
+            className="h-full w-full scale-105 object-cover"
+          >
+            <source src={src} type="video/mp4" />
+          </video>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function Hero() {
@@ -452,39 +570,30 @@ export function Hero() {
       {/* Search, VIN and vehicle-fitment lookups: fades in while loading, fades out when done */}
       <LoadingAnimation variant="page" show={pending} />
       {/* Background video */}
-      <video
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="auto"
-        className="absolute inset-0 -z-20 h-full w-full scale-105 object-cover"
-      >
-        <source src="/hero/hero.mp4" type="video/mp4" />
-      </video>
+      <HeroVideo />
 
       {/* Dark overlay */}
       <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(8,8,8,0.96)_0%,rgba(8,8,8,0.82)_44%,rgba(8,8,8,0.44)_100%)]" />
       <div className="absolute inset-x-0 bottom-0 -z-10 h-48 bg-gradient-to-t from-black/70 to-transparent" />
       <div className="absolute -right-24 top-10 -z-10 h-80 w-80 rounded-full bg-brand/20 blur-[100px]" />
 
-      <div className="cm-container pb-16 pt-8 md:pb-24 md:pt-10">
+      <div className="cm-container pb-10 pt-5 sm:pb-16 sm:pt-8 md:pb-24 md:pt-10">
         {/* Hero text */}
         <div className="max-w-3xl">
-          <div className="inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/10 px-3.5 py-2 text-xs font-black uppercase tracking-[0.2em] text-brand backdrop-blur">
+          <div className="inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-brand backdrop-blur sm:px-3.5 sm:py-2 sm:text-xs">
             <span className="h-2 w-2 rounded-full bg-brand shadow-[0_0_16px_rgba(249,115,22,0.8)]" />
             Canuck Motors
           </div>
 
-          <h1 className="mt-5 max-w-4xl text-4xl font-black leading-[0.98] tracking-[-0.045em] text-white sm:text-5xl md:text-7xl">
+          <h1 className="mt-3 max-w-4xl text-[1.65rem] font-black leading-[1.05] tracking-[-0.04em] text-white sm:mt-5 sm:text-5xl sm:leading-[0.98] md:text-7xl">
             Find the right part. <span className="text-brand">Fit it with confidence.</span>
           </h1>
 
-          <p className="mt-6 max-w-2xl text-base leading-7 text-white/70 md:text-lg">
+          <p className="mt-2.5 max-w-2xl text-[13px] leading-5 text-white/70 sm:mt-6 sm:text-base sm:leading-7 md:text-lg">
             Search by vehicle, Canuck Motors part number, OE number, or interchange and get to compatible parts without the guesswork.
           </p>
 
-          <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold text-white/75">
+          <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-semibold text-white/75 sm:mt-7 sm:gap-x-6 sm:gap-y-3 sm:text-sm">
             <span>Vehicle fitment catalog</span>
             <span className="text-brand">•</span>
             <span>OE & interchange search</span>
@@ -494,7 +603,7 @@ export function Hero() {
         </div>
 
         {/* Finder card */}
-        <div className="mt-10 overflow-hidden rounded-[30px] border border-white/20 bg-black/40 shadow-[0_30px_80px_rgba(0,0,0,0.35)] backdrop-blur-[6px] md:mt-12">
+        <div className="mt-6 overflow-hidden rounded-[30px] border border-white/20 sm:mt-10 bg-black/40 shadow-[0_30px_80px_rgba(0,0,0,0.35)] backdrop-blur-[6px] md:mt-12">
           <div className="border-b border-black/5 bg-[linear-gradient(90deg,#0d0d0d,#181818)] px-6 py-5 text-white md:px-8">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  routeEligiblePaidOrders,
   processFulfillmentQueue,
   syncAmazonMcfOrders,
   syncAmazonMcfPackageTracking,
@@ -16,6 +17,7 @@ async function handleFulfillmentProcess(request: Request) {
   }
 
   try {
+    const routed = await routeEligiblePaidOrders(100);
     const queued = await processFulfillmentQueue(25);
     const outbound = await syncAmazonMcfOrders(50);
     const tracking = await syncAmazonMcfPackageTracking(50);
@@ -43,6 +45,7 @@ async function handleFulfillmentProcess(request: Request) {
     }
 
     return NextResponse.json({
+      routed,
       queue: queued,
       outbound,
       tracking,

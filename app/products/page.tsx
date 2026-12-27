@@ -1,3 +1,4 @@
+import ProductGridView from "@/components/ProductGridView";
 import { sortByTypeOrder } from "@/lib/product-order";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,7 +22,7 @@ async function getProducts() {
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("products")
-    .select("id, product_name, price, slug, sku, title_tag, product_images ( path, sort_order )")
+    .select("id, product_name, price, slug, sku, title_tag, position, product_images ( path, sort_order )")
     .eq("is_active", true)
     .eq("is_delete", false)
     .order("product_name")
@@ -106,10 +107,12 @@ export default async function ProductsPage() {
               No products are currently available.
             </div>
           ) : (
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
+            <div className="mt-8">
+              <ProductGridView>
+                {products.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </ProductGridView>
             </div>
           )}
         </section>

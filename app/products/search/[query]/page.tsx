@@ -1,3 +1,4 @@
+import ProductGridView from "@/components/ProductGridView";
 import { findProductIds } from "@/lib/part-search";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
@@ -50,7 +51,7 @@ async function searchProducts(searchTerm: string): Promise<SearchProduct[]> {
 
   const { data: products, error } = await supabase
     .from("products")
-    .select("id, product_name, price, sku, slug, title_tag, product_images ( path, sort_order )")
+    .select("id, product_name, price, sku, slug, title_tag, position, product_images ( path, sort_order )")
     .in("id", Array.from(matchedProductIds))
     .eq("is_active", true)
     .eq("is_delete", false)
@@ -275,11 +276,11 @@ export default async function ProductSearchPage({
               </p>
             </div>
 
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <ProductGridView className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {products.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
-            </div>
+            </ProductGridView>
           </section>
         )}
       </div>

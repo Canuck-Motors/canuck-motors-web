@@ -9,7 +9,7 @@ import { extractFaq, sanitizeHtml } from "@/lib/sanitize-html";
 //   1 research  ->  2 tailor  ->  3 humanize  ->  4 save as a draft (admin publishes)
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-const MODEL = process.env.BLOG_MODEL ?? "claude-sonnet-4-5";
+const MODEL = process.env.BLOG_MODEL ?? "claude-sonnet-5-5";
 
 export type BlogMode = "guide" | "news";
 export type Source = { title: string; url: string };
@@ -74,6 +74,8 @@ async function ask(system: string, user: string, opts: { search?: boolean; maxTo
   return { text: text.trim(), sources: Array.from(sources, ([url, title]) => ({ url, title })) };
 }
 
+const SHOW_PRODUCTS = false;
+
 const tag = (text: string, name: string) => {
   const m = text.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "i"));
   return m ? m[1].trim() : "";
@@ -105,16 +107,17 @@ export async function researchStep(mode: BlogMode | "auto", topicHint: string): 
         ? `Research a practical buying-guide topic: how a car owner picks the RIGHT part when several versions exist for the same vehicle (engine size, position front/rear, trim, kit vs single part, fitment differences). Use web search for accurate technical facts.`
         : `The admin wants an article about the topic below. Decide whether it is a news explainer (then find the recent, reliable news with web search) or a practical buying guide (then research accurate technical facts and what differs between versions of the part). Use web search.`;
   const user = `${task}
-${topicHint ? `Topic requested by the admin: ${topicHint}` : "Choose the topic yourself."}
+${topicHint ? `Topic requested by the admin: "${topicHint}"
+IMPORTANT: write about EXACTLY this topic. Do not replace it, broaden it or switch to a different subject. Research it and angle it for car owners buying auto parts (what the topic means for their vehicle, the parts involved, how to choose, maintain or replace them). The article is about the admin's topic, not a topic you prefer.` : "Choose the topic yourself."}
 Store categories: ${ctx.categories.map((c) => c.category_name).join(", ") || "n/a"}.
 Blog posts we already have (do not repeat): ${ctx.existing.join(" | ") || "none"}.
 
 Reply in exactly this form:
 MODE: <guide or news>
-TOPIC: <working article topic, one line>
+TOPIC: <the article topic in one line. If the admin gave a topic, keep it as given (only fix spelling and capitalization); never change what it is about>
 VEHICLE: <make | model if the topic is about ONE specific vehicle, e.g. "Ford | Mustang" or "Ford | F-150"; otherwise "none">
 PART: <the part in 1-3 words, e.g. "water pump", "brake pad", or "none">
-PHOTO: <2-3 word stock-photo search. If the topic names a vehicle, use ONLY the vehicle (e.g. "ford mustang", "ford f-150 truck"), never the part. Otherwise a general car-part scene such as "car engine" or "brake disc">
+PHOTO: <2-4 word stock-photo search for a photo that clearly SHOWS a CAR, TRUCK or VAN (a whole vehicle seen from outside, never a close-up, badge, dashboard or part, never scenery). If the topic names a vehicle, use ONLY the vehicle and its body type (e.g. "ford mustang car", "ford f-150 truck", "dodge grand caravan minivan"), never the part. Otherwise a general vehicle or garage scene such as "car engine bay" or "mechanic garage">
 NOTES:
 <concise bullet notes: verified facts, numbers, dates, what readers ask, common mistakes. Note which source each fact came from (for checking only). If you are unsure of a fact, leave it out.>`;
 
@@ -126,15 +129,45 @@ NOTES:
     res = await ask(system, user + "\nWeb search is unavailable: use only well-established knowledge and avoid dates or news claims.", { maxTokens: 3000 });
   }
 
-  const topic = (res.text.match(/^TOPIC:\s*(.+)$/im)?.[1] ?? topicHint ?? "").trim();
+  // The admin's own topic always wins; the AI only picks a topic when none was given
+  const topic = (topicHint.trim() || (res.text.match(/^TOPIC:\s*(.+)$/im)?.[1] ?? "")).trim();
 
   const photoQuery = (res.text.match(/^PHOTO:\s*(.+)$/im)?.[1] ?? topic).trim();
+  const vehLine = (res.text.match(/^VEHICLE:\s*(.+)$/im)?.[1] ?? "none").trim();
+  const [vMk, vMd] = /^none$/i.test(vehLine) ? ["", ""] : vehLine.split("|").map((x) => x.trim());
+  const winter = /\b(winter|snow|cold|ice|icy|salt|frost)\b/i.test(`${topic} ${topicHint}`);
   const { data: usedRows } = await createAdminClient().from("blog_posts").select("photos");
   const used = new Set<string>();
   for (const row of (usedRows ?? []) as { photos?: { url: string }[] | null }[]) for (const ph of row.photos ?? []) used.add(ph.url);
-  let { photos, note: photoNote } = await searchStockPhotos(photoQuery, 3, used);
-  if (photos.length === 0 && photoQuery.split(/\s+/).length > 2) {
-    ({ photos, note: photoNote } = await searchStockPhotos(photoQuery.split(/\s+/).slice(0, 2).join(" "), 3, used));
+  // 3 photos (start, middle, end). Every search keeps only pictures whose description mentions a car, truck, van or garage,
+  // and the fallbacks stay on cars (never a single loose word, which gave ducks and forests).
+  const vehicle = [vMk, vMd].filter(Boolean).join(" ");
+  const attempts = [
+    photoQuery,
+    vehicle ? `${vehicle} car` : "",
+    vehicle,
+    vehicle && winter ? `${vehicle} winter` : "",
+    vMk ? `${vMk} car` : "",
+    winter ? "car driving in snow" : "",
+    "family car on road",
+    "minivan on road",
+    "suv on road",
+    "pickup truck on road",
+    "car driving highway",
+    "sedan parked street",
+  ].filter((q, i, all) => q && all.indexOf(q) === i);
+  let photos: StockPhoto[] = [];
+  let photoNote = "";
+  for (const q of attempts) {
+    const got = await searchStockPhotos(q, 3 - photos.length, new Set([...used, ...photos.map((p) => p.url)]), true);
+    photos = [...photos, ...got.photos];
+    if (!photos.length) photoNote = got.note;
+    if (photos.length >= 3) break;
+  }
+  // Last resort: reuse a car photo from an older article rather than publish with fewer than 3.
+  if (photos.length < 3) {
+    const got = await searchStockPhotos(photoQuery, 3, new Set(photos.map((p) => p.url)), true);
+    for (const p of got.photos) if (photos.length < 3 && !photos.some((x) => x.url === p.url)) photos.push(p);
   }
   const found_mode = /^MODE:\s*news/im.test(res.text) ? "news" : "guide";
   const notes = res.text.split(/^NOTES:\s*$/im)[1]?.trim() || res.text;
@@ -148,7 +181,8 @@ NOTES:
   const partWords = /^none$/i.test(partLine) ? [] : partLine.toLowerCase().split(/\s+/).filter(Boolean);
   const [vMake, vModel] = vehicleLine.split("|").map((x) => x.trim());
   let found: { id: number; product_name: string; sku: string | null; price: number | null; position: string | null; url: string }[] = [];
-  if (partWords.length > 0) {
+  // Blog posts show vehicle photos and text only: no Canuck Motors products are looked up or shown.
+  if (SHOW_PRODUCTS && partWords.length > 0) {
     if (vMake && vModel && !/^none$/i.test(vMake)) {
       found = (await findVerifiedProductsForVehicle(vMake, vModel, partWords, 6).catch(() => [])).map((p) => ({ ...p, product_name: p.name }));
     } else if (/^none$/i.test(vehicleLine)) {
@@ -202,7 +236,7 @@ export async function tailorStep(r: Research): Promise<Draft> {
   const system = `You write blog articles for Canuck Motors that rank in Google and get quoted by AI assistants (ChatGPT, Gemini, Perplexity). ${BRAND} Today is ${today()}.`;
   const user = `Write the article from this research.
 
-TOPIC: ${r.topic}
+TOPIC (the admin chose this topic: the article must be about exactly this, written for car owners and tied to auto parts): ${r.topic}
 TYPE: ${r.mode === "news" ? "news explainer: what happened, why it matters to Canadian drivers, what to do" : "buying guide: how to choose the right part when there are several options"}
 
 RESEARCH NOTES:
@@ -223,7 +257,7 @@ REQUIREMENTS
 - Section headings (h2) written as the questions people actually ask. Give the first two h2 an id attribute (lowercase-hyphen).
 - Where options exist, include one comparison <table> (what differs, how to tell which one you have).
 - Include a short numbered "how to check" list.
-- Product photos: where a product above has a "photo:" URL, show up to 3 of them, each next to the section that discusses it, exactly like <figure><img src="PHOTO_URL" alt="specific descriptive alt text"><figcaption><a href="PRODUCT_URL">Product name</a></figcaption></figure>. Use only the photo URLs given. Never invent image URLs.
+- Do not include any <figure>, <img> or product photos (the page adds vehicle photos itself). Do not link to individual product pages.
 - Finish with <h2 id="faq">Frequently asked questions</h2> then 4 to 5 <h3>question</h3><p>answer</p> pairs (answers 1 to 3 sentences).
 - End with a short paragraph pointing to the vehicle finder (/products) or our contact email.
 - Never mention competitor websites, retailers, forums or brands of other auto-parts sellers, and never link outside canuckmotors pages.
@@ -283,34 +317,9 @@ const GENERIC_PUMP_PHOTOS = [
   { src: "/about/waterseal.png", alt: "Water pump seal", caption: "A worn seal is a common cause of coolant leaks." },
 ];
 
-// Makes sure the article has pictures even if the AI skipped them: real product photos first
-function ensurePhotos(body: string, r: Research) {
-  if (/<img /i.test(body)) return body;
-  let figs = r.products
-    .filter((p) => p.image)
-    .slice(0, 3)
-    .map(
-      (p) =>
-        `<figure><img src="${p.image}" alt="${esc(p.name)} from Canuck Motors" loading="lazy"><figcaption><a href="${p.url}">${esc(p.name)}</a></figcaption></figure>`,
-    );
-  if (figs.length === 0 && /water\s*pump/i.test(r.topic)) {
-    figs = GENERIC_PUMP_PHOTOS.map(
-      (g) => `<figure><img src="${g.src}" alt="${g.alt}" loading="lazy"><figcaption>${g.caption}</figcaption></figure>`,
-    );
-  }
-  if (figs.length === 0) return body;
-
-  // put one photo after the first paragraph that follows each of the first h2 headings
-  const parts = body.split(/(?=<h2)/i);
-  let used = 0;
-  for (let i = 1; i < parts.length && used < figs.length; i++) {
-    if (/id="faq"/i.test(parts[i])) continue;
-    parts[i] = parts[i].replace(/<\/p>/i, (m) => `${m}${figs[used++]}`);
-  }
-  // leftovers go right after the quick-answer box
-  let out = parts.join("");
-  if (used < figs.length) out = out.replace(/<\/blockquote>/i, (m) => `${m}${figs.slice(used).join("")}`);
-  return out;
+// Photos are stock vehicle photos stored with the post; the article page places them in the text.
+function ensurePhotos(body: string, _r: Research) {
+  return body.replace(/<figure>[\s\S]*?<\/figure>/gi, "");
 }
 
 // ---------------------------------------------------------------- 4. save (as draft)
@@ -345,7 +354,7 @@ export async function saveDraft(d: Draft, r: Research, generatedBy: "admin" | "a
       description: d.description,
       excerpt: d.excerpt,
       body_html: body,
-      cover: r.products.find((p) => p.image)?.image ?? "/about/manufacturer-hero.jpg",
+      cover: r.photos[0]?.url ?? "/about/manufacturer-hero.jpg",
       photos: r.photos.map((p) => ({ url: p.url, source: p.source, credit: p.credit, creditUrl: p.creditUrl, pageUrl: p.pageUrl })),
       faq: extractFaq(body),
       sources: [],

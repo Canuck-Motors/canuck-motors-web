@@ -1,5 +1,6 @@
 "use client";
 
+import ProductGridView from "@/components/ProductGridView";
 import { useState } from "react";
 import { ProductCard } from "@/components/ProductCard";
 
@@ -28,7 +29,7 @@ export function CategoryProducts({ products, showPosition }: { products: Product
   return (
     <>
       {showPosition && (
-        <div className="mb-8 flex flex-wrap gap-2" role="tablist" aria-label="Brake pad position">
+        <div className="mb-8 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] md:flex-wrap md:gap-2 md:overflow-visible" role="tablist" aria-label="Brake pad position">
           {OPTIONS.map((o) => (
             <button
               key={o.key}
@@ -36,7 +37,7 @@ export function CategoryProducts({ products, showPosition }: { products: Product
               role="tab"
               aria-selected={sel === o.key}
               onClick={() => setSel(o.key)}
-              className={`rounded-full border px-5 py-2.5 text-sm font-bold transition ${
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-2 text-[13px] font-bold transition md:px-5 md:py-2.5 md:text-sm ${
                 sel === o.key
                   ? "border-brand bg-brand text-white shadow-[0_8px_22px_rgba(214,40,40,0.3)]"
                   : "border-black/10 bg-white text-ink hover:border-brand/40"
@@ -52,11 +53,11 @@ export function CategoryProducts({ products, showPosition }: { products: Product
           <p className="text-muted-foreground">No parts in this option.</p>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <ProductGridView>
           {shown.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
-        </div>
+        </ProductGridView>
       )}
     </>
   );

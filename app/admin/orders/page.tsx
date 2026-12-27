@@ -16,7 +16,8 @@ export const metadata: Metadata = {
 const BASE =
   "id, order_number, status, fulfillment_status, payment_status, fulfillment_provider, fulfillment_routing_status, fulfillment_error, total_amount, currency, customer_email, customer_name, created_on, shipping_address, cancellation_reason, order_items(product_name, sku, quantity, unit_price, cancelled_on, cancel_reason), shipments(id, carrier, tracking_number, tracking_url, status, estimated_delivery)";
 
-export default async function OrdersAdminPage() {
+export default async function OrdersAdminPage({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
+  const { order: focusOrder } = await searchParams;
   const supabase = await createClient();
   const { data: role } = await supabase.rpc("current_user_staff_role");
 
@@ -28,8 +29,19 @@ export default async function OrdersAdminPage() {
     supabase.from("orders").select(select).order("created_on", { ascending: false }).limit(1000);
 
   // admin_note exists only after database/admin_order_notes.sql has been run
-  let res = await load(`${BASE}, admin_note`);
-  if (res.error) res = await load(BASE);
+  const SHIP = "delivery_fee, delivery_method, shipping_zone, shipping_weight_kg, sales_tax";
+  // Optional columns come from separate SQL files, so try the richest select first and
+  // drop groups one at a time. A missing admin_note must not hide the shipping fee.
+  const tries = [
+    `${BASE}, admin_note, ${SHIP}, shipping_cost`,
+    `${BASE}, ${SHIP}, shipping_cost`,
+    `${BASE}, admin_note, ${SHIP}`,
+    `${BASE}, ${SHIP}`,
+    `${BASE}, admin_note`,
+    BASE,
+  ];
+  let res = await load(tries[0]);
+  for (let i = 1; i < tries.length && res.error; i++) res = await load(tries[i]);
   if (res.error) {
     throw new Error("Unable to load orders.");
   }
@@ -80,10 +92,50 @@ export default async function OrdersAdminPage() {
     .eq("id", 1)
     .single();
 
+  // Returns for these orders, shown in each order's details (with the label when one was issued).
+  type RL = NonNullable<OrderRow["returnLabels"]>[number];
+  const returnsByOrder = new Map<string, RL[]>();
+  try {
+    const ids = ((res.data ?? []) as unknown as { id: string }[]).map((o) => String(o.id));
+    if (ids.length) {
+      const { data: rr, error: rrErr } = await adminForSettings
+        .from("return_requests")
+        .select("id, order_id, status, request_type, requested_on, fulfillment_provider, amazon_rma_id, return_request_items(quantity, order_items!inner(product_name, sku, unit_price))")
+        .in("order_id", ids)
+        .order("requested_on", { ascending: false });
+      if (rrErr) console.error("Return lookup error:", rrErr.message);
+      for (const r of rr ?? []) {
+        const items = ((r.return_request_items ?? []) as unknown as {
+          quantity: number;
+          order_items: { product_name: string; sku: string; unit_price: number } | { product_name: string; sku: string; unit_price: number }[] | null;
+        }[]).map((it) => {
+          const oi = Array.isArray(it.order_items) ? it.order_items[0] : it.order_items;
+          return { name: String(oi?.product_name ?? ""), sku: String(oi?.sku ?? ""), qty: Number(it.quantity ?? 0), price: Number(oi?.unit_price ?? 0) };
+        });
+        const list = returnsByOrder.get(String(r.order_id)) ?? [];
+        list.push({
+          id: String(r.id),
+          status: String(r.status),
+          type: String(r.request_type ?? "return"),
+          ref: `RET-${String(r.id).replace(/-/g, "").slice(0, 8).toUpperCase()}`,
+          requestedOn: String(r.requested_on),
+          items,
+          hasLabel:
+            !r.amazon_rma_id &&
+            ["approved", "label_issued", "in_transit", "received", "refund_pending", "completed"].includes(String(r.status)),
+        });
+        returnsByOrder.set(String(r.order_id), list);
+      }
+    }
+  } catch (error) {
+    console.error("Return lookup failed:", error);
+  }
+
   const orders: OrderRow[] = ((res.data ?? []) as unknown as Record<string, unknown>[]).map((o) => {
     const ship = Array.isArray(o.shipments) ? o.shipments[0] : o.shipments;
     return {
       id: String(o.id),
+      returnLabels: returnsByOrder.get(String(o.id)) ?? [],
       number: String(o.order_number ?? ""),
       status: String(o.status ?? ""),
       fulfillment: String(o.fulfillment_status ?? ""),
@@ -92,6 +144,12 @@ export default async function OrdersAdminPage() {
       routingStatus: String(o.fulfillment_routing_status ?? "unrouted"),
       fulfillmentError: (o.fulfillment_error as string) ?? "",
       total: Number(o.total_amount ?? 0),
+      shippingFee: Number(o.delivery_fee ?? 0),
+      salesTax: Number(o.sales_tax ?? 0),
+      shippingZone: (o.shipping_zone as string) ?? "",
+      shippingWeight: o.shipping_weight_kg == null ? null : Number(o.shipping_weight_kg),
+      shippingCost: o.shipping_cost == null ? null : Number(o.shipping_cost),
+      deliveryMethod: String(o.delivery_method ?? "standard"),
       currency: String(o.currency ?? "CAD"),
       email: (o.customer_email as string) ?? "",
       name: (o.customer_name as string) ?? "",
@@ -144,8 +202,43 @@ export default async function OrdersAdminPage() {
           <p className="text-sm text-muted-foreground">Signed in as {role}</p>
         </div>
 
+        {(() => {
+          const since = Date.now() - 30 * 86400000;
+          const std = orders.filter(
+            (o) => o.payment === "paid" && o.deliveryMethod === "standard" && o.shippingFee > 0 && new Date(o.createdOn).getTime() >= since
+          );
+          if (!std.length) return null;
+          const collected = std.reduce((t, o) => t + o.shippingFee, 0);
+          const withCost = std.filter((o) => o.shippingCost != null);
+          const spent = withCost.reduce((t, o) => t + (o.shippingCost ?? 0), 0);
+          const net = withCost.reduce((t, o) => t + (o.shippingFee - (o.shippingCost ?? 0)), 0);
+          const missing = std.length - withCost.length;
+          return (
+            <div className="mt-6 rounded-2xl border border-black/5 bg-white p-4 text-sm shadow-sm">
+              <p className="font-bold text-ink">Standard shipping, last 30 days</p>
+              <p className="mt-1 text-muted-foreground">
+                {std.length} orders · collected <b className="text-ink">${collected.toFixed(2)}</b>
+                {withCost.length > 0 && (
+                  <>
+                    {" "}· label cost <b className="text-ink">${spent.toFixed(2)}</b> · net{" "}
+                    <b className={net >= 0 ? "text-green-700" : "text-red-700"}>
+                      {net >= 0 ? "+" : "-"}${Math.abs(net).toFixed(2)}
+                    </b>
+                  </>
+                )}
+              </p>
+              {missing > 0 && (
+                <p className="mt-1 text-xs text-amber-800">
+                  {missing} order{missing === 1 ? " has" : "s have"} no label cost yet. Open the order and enter it so this stays accurate.
+                </p>
+              )}
+            </div>
+          );
+        })()}
+
         <OrdersManager
           initial={orders}
+          focusOrder={focusOrder}
           amazonMcfEnabled={Boolean(fulfillmentSettings?.amazon_mcf_enabled)}
           deliveryPartnerEnabled={Boolean(fulfillmentSettings?.delivery_partner_enabled)}
         />

@@ -3,9 +3,12 @@ import { Suspense } from "react";
 import Script from "next/script";
 import Header from "@/components/Header";
 import Navbar from "@/components/Navbar";
+import MiniCart from "@/components/MiniCart";
+import Footer from "@/components/Footer";
 import { Outfit } from "next/font/google";
 import ChatLauncher from "@/components/chat/ChatLauncher";
 import FrenchRuntime from "@/components/i18n/FrenchRuntime";
+import GoogleAnalytics from "@/components/GoogleAnalytics";
 import { LANG_BOOT_SCRIPT } from "@/lib/i18n/lang";
 import "./globals.css";
 
@@ -84,8 +87,13 @@ export default function RootLayout({
   </Suspense>
   <Navbar />
   {children}
+  <Suspense fallback={null}>
+    <Footer />
+  </Suspense>
+  <MiniCart />
   <ChatLauncher />
   <FrenchRuntime />
+  <GoogleAnalytics />
   <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }} />
 </body>
     </html>

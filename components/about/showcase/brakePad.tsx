@@ -1,43 +1,67 @@
+import { padContours } from "./padContours";
 import type { ProductDef } from "./types";
 
-// Pad shapes (520x520 space). The pad is a gently curved "kidney" with two mounting ears.
-const PLATE = "M70 215 Q260 160 450 215 L462 262 Q470 318 430 348 Q260 398 90 348 Q50 318 58 262 Z";
-const EAR_L = "M60 230 L30 234 Q18 236 18 250 L18 282 Q18 296 32 296 L66 298 Z";
-const EAR_R = "M460 230 L490 234 Q502 236 502 250 L502 282 Q502 296 488 296 L454 298 Z";
-const SHIM = "M78 219 Q260 167 442 219 L453 262 Q460 314 424 342 Q260 390 96 342 Q60 314 67 262 Z";
-const UNDER = "M90 219 Q260 173 430 219 L442 262 Q448 314 414 338 Q260 384 106 338 Q72 314 78 262 Z";
-const FRICTION = "M98 223 Q260 179 422 223 L434 262 Q440 310 408 333 Q260 377 112 333 Q80 310 86 262 Z";
+// Real product photos (cut out of one exploded-view shot, 1536 x 1024), drawn at 0.47 scale.
+const F = 0.47;
+const STAGE_W = Math.round(1536 * F);
+const STAGE_H = Math.round(1024 * F);
+const ASSEMBLED_Y = 851; // centre of the finished pad in the source photo
 
-const tex = (name: string) => (
-  <image href={`/about/brakepad/${name}.webp`} x="0" y="0" width="520" height="520" preserveAspectRatio="none" />
-);
+type Part = { id: keyof typeof padContours; label: string; box: [number, number, number, number]; z: number; ez: number };
+const PARTS: Part[] = [
+  { id: "friction", label: "Friction compound", box: [312, 11, 911, 244], z: -40, ez: -120 },
+  { id: "shimBack", label: "Steel shim", box: [322, 252, 892, 110], z: -20, ez: -60 },
+  { id: "plate", label: "Backing plate", box: [245, 347, 1046, 202], z: 0, ez: 0 },
+  { id: "shimFront", label: "Noise shim", box: [297, 542, 944, 152], z: 20, ez: 60 },
+  { id: "under", label: "Finished pad", box: [240, 691, 1060, 321], z: 40, ez: 120 },
+];
 
-const friction = tex("friction");
-const under = tex("under");
-const plate = tex("plate");
-const shimFront = tex("shimFront");
-const shimBack = tex("shimBack");
+const layers: ProductDef["layers"] = PARTS.map((p) => {
+  const [x, y, w, h] = p.box;
+  return {
+    id: p.id,
+    label: p.label,
+    z: p.z,
+    ez: p.ez,
+    thickness: 0,
+    edge: "#000",
+    outline: [],
+    face: null,
+    photo: {
+      sourceScale: F,
+      clipPath: padContours[p.id],
+      src: `/about/pad/${p.id}.webp`,
+      x: x * F,
+      y: y * F,
+      w: w * F,
+      h: h * F,
+      lift: (ASSEMBLED_Y - (y + h / 2)) * F,
+    },
+  };
+});
 
 export const brakePad: ProductDef = {
   id: "brake-pads",
   tab: "Brake Pads",
   intro:
     "A brake pad looks simple, but every stop depends on what is inside it. Scroll to take a CM ceramic brake pad apart, layer by layer, and see how each part does its job.",
-  layers: [
-    { id: "shim", label: "Noise shim", z: 0, ez: -150, thickness: 4, edge: "#1a1a1d", outline: [SHIM], face: shimFront, back: shimBack },
-    { id: "plate", label: "Steel backing plate", z: 12, ez: -50, thickness: 10, edge: "#9aa0a8", outline: [PLATE, EAR_L, EAR_R], face: plate },
-    { id: "under", label: "Underlayer", z: 18, ez: 50, thickness: 6, edge: "#4a3a30", outline: [UNDER], face: under },
-    { id: "friction", label: "Ceramic compound", z: 44, ez: 160, thickness: 26, edge: "#2a2a2e", outline: [FRICTION], face: friction },
-  ],
+  stage: { w: STAGE_W, h: STAGE_H },
+  fit: { w: 594, h: 494, max: 1.56 },
+  mobileScale: 1.0,
+  layers,
   keys: [
-    { p: 0, rx: 72, ry: 0, rz: -50, s: 0.575, e: 0 },
-    { p: 0.12, rx: 56, ry: 0, rz: -22, s: 1.15, e: 0 },
-    { p: 0.3, rx: 62, ry: 0, rz: -28, s: 1.058, e: 1 },
-    { p: 0.46, rx: 50, ry: -8, rz: -16, s: 1.15, e: 1 },
-    { p: 0.62, rx: 64, ry: 8, rz: -32, s: 1.058, e: 1 },
-    { p: 0.76, rx: 58, ry: 18, rz: -24, s: 1.058, e: 1 },
-    { p: 0.9, rx: 18, ry: 180, rz: 0, s: 1.208, e: 0.12 },
-    { p: 1, rx: 8, ry: 180, rz: 0, s: 1.265, e: 0 },
+    { p: 0, rx: 7, ry: -10, rz: -2, s: 1.2, e: 0, ty: -184 },
+    { p: 0.1, rx: 4, ry: -4, rz: -1, s: 1.24, e: 0, ty: -192 },
+    { p: 0.29, rx: 2, ry: 4, rz: 0, s: 1, e: 1, ty: -8 },
+    { p: 0.36, rx: 2, ry: 3, rz: 0, s: 1, e: 1, ty: -8 },
+    { p: 0.46, rx: 5, ry: -6, rz: 0, s: 1.32, e: 1, ty: 210 },
+    { p: 0.5, rx: 5, ry: -5, rz: 0, s: 1.32, e: 1, ty: 210 },
+    { p: 0.6, rx: 3, ry: 5, rz: 0, s: 1.18, e: 1, ty: 32 },
+    { p: 0.66, rx: 3, ry: 4, rz: 0, s: 1.18, e: 1, ty: 32 },
+    { p: 0.75, rx: 2, ry: -4, rz: 0, s: 1.14, e: 1, ty: 28 },
+    { p: 0.81, rx: 2, ry: -3, rz: 0, s: 1.14, e: 1, ty: 28 },
+    { p: 0.96, rx: 4, ry: 0, rz: 0, s: 1.23, e: 0, ty: -192 },
+    { p: 1, rx: 4, ry: 0, rz: 0, s: 1.23, e: 0, ty: -192 },
   ],
   chapters: [
     {
@@ -50,8 +74,8 @@ export const brakePad: ProductDef = {
     {
       from: 0.2,
       eyebrow: "Exploded view",
-      title: "Four layers. One job.",
-      body: "Every CM pad is a stack of parts that work together: friction compound, underlayer, steel backing plate and noise shim.",
+      title: "Five parts. One job.",
+      body: "Every CM pad is a stack of parts that work together: friction compound, steel shim, backing plate, noise shim and the finished pad.",
       focus: [],
     },
     {
@@ -59,7 +83,7 @@ export const brakePad: ProductDef = {
       eyebrow: "Friction compound",
       title: "Ceramic formula for clean, quiet stops.",
       body: "A ceramic compound for smooth, consistent braking with less dust. The centre slot and angled chamfers help vent heat and reduce noise.",
-      focus: ["friction", "under"],
+      focus: ["friction"],
     },
     {
       from: 0.54,
@@ -73,7 +97,7 @@ export const brakePad: ProductDef = {
       eyebrow: "Noise shim",
       title: "Cuts vibration before it becomes squeal.",
       body: "The shim sits between the pad and the caliper piston and absorbs the vibration that causes brake squeal.",
-      focus: ["shim"],
+      focus: ["shimBack", "shimFront"],
     },
     {
       from: 0.84,

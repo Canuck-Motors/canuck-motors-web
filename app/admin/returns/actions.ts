@@ -3,9 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { emailOrderEvent } from "@/lib/order-status-email";
+import { sendNotificationOnce } from "@/lib/notifications";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createStripeAmountCheckoutSession, createStripeRefund } from "@/lib/stripe";
 import { createAmazonMcfReturn, syncAmazonMcfReturn } from "@/lib/amazon-mcf-returns";
+import {
+  createReturnGoRmaByPolicy,
+  getReturnGoEligiblePolicies,
+  getReturnGoRma,
+  returnGoReason,
+} from "@/lib/returngo";
+import { formatReturnAddress, saveReturnLabelSnapshot } from "@/lib/return-label";
 
 async function requireAuthenticatedStaff() {
   const supabase = await createClient();
@@ -38,7 +47,7 @@ async function logActivity(requestId: string, action: string, detail: string) {
   }
 }
 
-// Queue an email to the customer (sent by the notification worker; needs RESEND_API_KEY).
+// Emails the customer once, right away (recorded in notification_outbox as sent, never re-queued).
 async function queueReturnEmail(
   requestId: string,
   eventType: "return_update" | "return_instructions",
@@ -48,27 +57,38 @@ async function queueReturnEmail(
     const admin = createAdminClient();
     const { data: row } = await admin
       .from("return_requests")
-      .select("user_id, order_id, orders!order_id(customer_email, order_number)")
+      .select("user_id, order_id, orders!order_id(customer_email, order_number), return_request_items(quantity, order_items!inner(product_name, sku))")
       .eq("id", requestId)
       .maybeSingle();
     const order = Array.isArray(row?.orders) ? row?.orders[0] : row?.orders;
     const email = (order as { customer_email?: string } | undefined)?.customer_email;
     if (!row || !email) return false;
 
-    const { error } = await admin.from("notification_outbox").insert({
-      order_id: row.order_id,
-      user_id: row.user_id ?? null,
-      channel: "email",
-      event_type: eventType,
+    await sendNotificationOnce({
+      orderId: row.order_id,
+      userId: row.user_id ?? null,
       recipient: email,
-      template_key: eventType,
+      eventType,
       payload: {
         ...payload,
         order_number: (order as { order_number?: string } | undefined)?.order_number ?? "",
+        return_items: ((row.return_request_items ?? []) as Array<{
+          quantity?: number;
+          order_items?: { product_name?: string; sku?: string } | { product_name?: string; sku?: string }[];
+        }>).map((entry) => {
+          const item = Array.isArray(entry.order_items) ? entry.order_items[0] : entry.order_items;
+          return {
+            quantity: Number(entry.quantity ?? 1),
+            name: String(item?.product_name ?? item?.sku ?? "Item"),
+            sku: String(item?.sku ?? ""),
+          };
+        }),
       },
     });
-    return !error;
-  } catch {
+    console.log("[returns] email sent:", eventType, email);
+    return true;
+  } catch (e) {
+    console.error("[returns] email failed:", e instanceof Error ? e.message : e);
     return false;
   }
 }
@@ -83,6 +103,10 @@ export async function updateReturnRequest(
 ) {
   const supabase = await requireAuthenticatedStaff();
 
+  if (status === "rejected" && !notes.trim()) {
+    throw new Error("A reason is required when rejecting a return.");
+  }
+
   const { error } = await supabase.rpc("admin_update_return_request", {
     p_request_id: requestId,
     p_new_status: status,
@@ -96,10 +120,27 @@ export async function updateReturnRequest(
   }
 
   let emailed = false;
-  if (email?.notify && status !== "under_review") {
+
+  // Approving a return: make sure the label is saved with it. The customer already received the label
+  // when they submitted the request, so the approval email is just the status update and your note.
+  if (status === "approved") {
+    const admin = createAdminClient();
+    const { data: req } = await admin
+      .from("return_requests")
+      .select("fulfillment_provider, amazon_rma_id")
+      .eq("id", requestId)
+      .maybeSingle();
+    const usesLabel = !req?.amazon_rma_id;
+    if (usesLabel) {
+      const label = await saveReturnLabelSnapshot(requestId);
+      if (!label) console.error("[returns] could not build label for", requestId);
+    }
+  }
+
+  if (email?.notify) {
     emailed = await queueReturnEmail(requestId, "return_update", {
       status,
-      message: email.message,
+      message: email.message || notes,
       carrier: returnCarrier || "",
       tracking: returnTrackingNumber || "",
     });
@@ -192,6 +233,7 @@ export async function issueReturnRefund(
   }
 
   await logActivity(requestId, "refund", `Refund of $${amount.toFixed(2)} issued`);
+  console.log("Refund email:", await emailOrderEvent(orderId, "refunded", { amount }));
   revalidatePath("/admin/returns");
   revalidatePath(`/account/orders/${orderId}`);
 }
@@ -465,15 +507,100 @@ export async function handleReturnStock(requestId: string, restock: boolean) {
   revalidatePath("/admin/inventory");
 }
 
+export async function completeReturnInspection(
+  requestId: string,
+  outcome: "restock" | "damaged",
+  requestType: string
+) {
+  await handleReturnStock(requestId, outcome === "restock");
 
-export async function sendReturnInstructions(requestId: string, message: string) {
-  await requireAuthenticatedStaff();
-  const ok = await queueReturnEmail(requestId, "return_instructions", {
+  const nextStatus = requestType === "exchange" ? "exchange_processing" : "refund_pending";
+  const message =
+    outcome === "restock"
+      ? requestType === "exchange"
+        ? "Inspection completed successfully. The returned item was accepted and added back to inventory. Your replacement is now being prepared."
+        : "Inspection completed successfully. The returned item was accepted and added back to inventory. Your refund is now being prepared."
+      : requestType === "exchange"
+        ? "Inspection completed successfully. The returned item was accepted but will not be restocked because it is damaged or not sellable. Your replacement is now being prepared."
+        : "Inspection completed successfully. The returned item was accepted but will not be restocked because it is damaged or not sellable. Your refund is now being prepared.";
+
+  await updateReturnRequest(
+    requestId,
+    nextStatus,
     message,
-    return_address: process.env.RETURN_ADDRESS || "",
+    "",
+    "",
+    { notify: true, message }
+  );
+
+  await logActivity(
+    requestId,
+    "inspection",
+    outcome === "restock"
+      ? "Inspection passed - item restocked"
+      : "Inspection passed - item accepted as damaged / not restocked"
+  );
+}
+
+export async function rejectAfterFailedInspection(
+  requestId: string,
+  reason: string
+) {
+  const why = reason.trim();
+  if (!why) {
+    throw new Error("Please enter the inspection failure reason.");
+  }
+
+  const customerMessage =
+    `Inspection failed: ${why}. The return has been declined. No refund or replacement will be issued. The original item will need to be returned to you; our team will arrange the outbound return shipment separately.`;
+
+  await updateReturnRequest(
+    requestId,
+    "rejected",
+    customerMessage,
+    "",
+    "",
+    { notify: true, message: customerMessage }
+  );
+
+  await logActivity(
+    requestId,
+    "inspection_resolution",
+    "Failed inspection resolved as rejected - original item to be returned to customer"
+  );
+}
+
+
+export async function sendReturnInstructions(requestId: string, message = "") {
+  await requireAuthenticatedStaff();
+
+  const admin = createAdminClient();
+  const { data: request } = await admin
+    .from("return_requests")
+    .select("id, amazon_rma_id, amazon_rma_page_url")
+    .eq("id", requestId)
+    .maybeSingle();
+
+  const hasAmazonDocument = Boolean(request?.amazon_rma_id && request?.amazon_rma_page_url);
+  const labelUrl = hasAmazonDocument
+    ? ""
+    : `${getSiteUrl()}/account/returns/${encodeURIComponent(requestId)}/label`;
+
+  const ok = await queueReturnEmail(requestId, "return_instructions", {
+    message:
+      message ||
+      (hasAmazonDocument
+        ? "Your Amazon MCF return authorization is ready. Print the Amazon return document, attach the return-center mailing label to the package, and place the authorization slip inside."
+        : "Your return is approved. Print the return label, fill in the FROM section, attach it flat to the outside of the box, and do not write anything else on the box."),
+    return_address: hasAmazonDocument ? "" : formatReturnAddress(),
+    return_label_url: labelUrl,
+    return_label_request_id: hasAmazonDocument ? "" : requestId,
+    amazon_rma_id: request?.amazon_rma_id || "",
+    amazon_rma_page_url: request?.amazon_rma_page_url || "",
   });
+
   if (!ok) throw new Error("Could not queue the email (no customer email found).");
-  await logActivity(requestId, "email", "Return instructions emailed to the customer");
+  await logActivity(requestId, "email", "Return instructions and label emailed to the customer");
   revalidatePath("/admin/returns");
 }
 
@@ -529,14 +656,19 @@ export async function createAmazonReturnAuthorization(requestId: string) {
 
     revalidatePath("/admin/returns");
     return result;
-  } catch (error) {
+  } catch (rawError) {
+    let error: Error = rawError instanceof Error ? rawError : new Error("Amazon MCF return failed.");
+    if (/does not exist|not found|no such|invalid.*order/i.test(error.message)) {
+      error = new Error(
+        "Amazon has no record of this order (it was probably never sent to Amazon, for example a test order, or the sandbox is on). Use the manual return: email the customer the return instructions below, then mark the return Received when the part arrives."
+      );
+    }
     const admin = createAdminClient();
     await admin
       .from("return_requests")
       .update({
         amazon_return_status: "error",
-        amazon_return_error:
-          error instanceof Error ? error.message.slice(0, 2000) : "Amazon MCF return failed.",
+        amazon_return_error: error.message.slice(0, 2000),
         amazon_return_synced_on: new Date().toISOString(),
         updated_on: new Date().toISOString(),
       })
@@ -574,6 +706,204 @@ export async function syncAmazonReturnStatus(requestId: string) {
       })
       .eq("id", requestId);
 
+    throw error;
+  }
+}
+
+
+export async function createReturnGoAuthorization(requestId: string) {
+  await requireAuthenticatedStaff();
+
+  const admin = createAdminClient();
+  const [{ data: settings }, { data: request }] = await Promise.all([
+    admin
+      .from("fulfillment_settings")
+      .select("returngo_enabled")
+      .eq("id", 1)
+      .maybeSingle(),
+    admin
+      .from("return_requests")
+      .select(
+        "id, order_id, status, reason_code, returngo_rma_id, orders!order_id(order_number), return_request_items(quantity, order_items!inner(id))"
+      )
+      .eq("id", requestId)
+      .maybeSingle(),
+  ]);
+
+  if (!settings?.returngo_enabled) {
+    throw new Error("ReturnGO is switched off in Fulfillment settings.");
+  }
+  if (!request) throw new Error("Return request was not found.");
+  if (request.status !== "approved") {
+    throw new Error("Approve the return before creating a ReturnGO RMA.");
+  }
+  if (request.returngo_rma_id) {
+    throw new Error("A ReturnGO RMA already exists for this return.");
+  }
+
+  const order = Array.isArray(request.orders) ? request.orders[0] : request.orders;
+  const entries = (request.return_request_items ?? []) as Array<{
+    quantity?: number;
+    order_items?: { id?: number } | { id?: number }[];
+  }>;
+
+  if (entries.length !== 1) {
+    throw new Error(
+      "ReturnGO automation currently supports one returned line item per request. Multi-item returns can continue through the existing Canuck Motors flow."
+    );
+  }
+
+  const orderItem = Array.isArray(entries[0].order_items)
+    ? entries[0].order_items[0]
+    : entries[0].order_items;
+  const lineItemId = String(orderItem?.id ?? "");
+  if (!lineItemId) throw new Error("The returned order item could not be identified.");
+
+  const reason = returnGoReason(String(request.reason_code ?? ""));
+  if (!reason) {
+    throw new Error(
+      "This return reason is not mapped to ReturnGO. Add RETURNGO_DEFAULT_REASON or update the ReturnGO reason mapping."
+    );
+  }
+
+  try {
+    const eligible = await getReturnGoEligiblePolicies({
+      orderId: String(request.order_id),
+      lineItemId,
+      quantity: Number(entries[0].quantity ?? 1),
+      reason,
+    });
+
+    const preferred = process.env.RETURNGO_POLICY_NAME?.trim();
+    const policyName =
+      preferred && eligible.policyNames.includes(preferred)
+        ? preferred
+        : eligible.policyNames[0];
+
+    if (!policyName) {
+      throw new Error(
+        "ReturnGO did not return an eligible policy for this item and reason."
+      );
+    }
+
+    const result = await createReturnGoRmaByPolicy({
+      orderId: String(request.order_id),
+      lineItemId,
+      quantity: Number(entries[0].quantity ?? 1),
+      reason,
+      policyName,
+    });
+
+    if (!result.id) {
+      throw new Error("ReturnGO created no RMA ID.");
+    }
+
+    await admin
+      .from("return_requests")
+      .update({
+        returngo_rma_id: result.id,
+        returngo_status: result.status || "Approved",
+        returngo_label_url: result.labelUrl || null,
+        returngo_error: null,
+        returngo_synced_on: new Date().toISOString(),
+        updated_on: new Date().toISOString(),
+      })
+      .eq("id", requestId);
+
+    if (result.labelUrl) {
+      await queueReturnEmail(requestId, "return_instructions", {
+        message:
+          "Your return has been approved. ReturnGO has generated your return shipping label. Print the label, attach it securely to the outside of the package, and follow the instructions shown on the label.",
+        return_label_url: result.labelUrl,
+        returngo_rma_id: result.id,
+      });
+    }
+
+    await logActivity(
+      requestId,
+      "returngo",
+      `ReturnGO RMA created${result.id ? ` (${result.id})` : ""}${policyName ? ` using policy ${policyName}` : ""}`
+    );
+
+    revalidatePath("/admin/returns");
+    revalidatePath(`/account/orders/${request.order_id}`);
+
+    return {
+      rmaId: result.id,
+      status: result.status,
+      labelUrl: result.labelUrl,
+      policyName,
+      orderNumber: String((order as { order_number?: string } | undefined)?.order_number ?? ""),
+    };
+  } catch (rawError) {
+    const error = rawError instanceof Error ? rawError : new Error("ReturnGO RMA creation failed.");
+    await admin
+      .from("return_requests")
+      .update({
+        returngo_error: error.message.slice(0, 2000),
+        returngo_synced_on: new Date().toISOString(),
+        updated_on: new Date().toISOString(),
+      })
+      .eq("id", requestId);
+
+    if (/not found|order/i.test(error.message)) {
+      throw new Error(
+        "ReturnGO could not find this Canuck Motors order. For a custom storefront, ReturnGO must first be configured to receive/sync your orders through its platform integration. The existing manual/Amazon return flow is still available."
+      );
+    }
+    throw error;
+  }
+}
+
+export async function syncReturnGoStatus(requestId: string) {
+  await requireAuthenticatedStaff();
+  const admin = createAdminClient();
+
+  const { data: request } = await admin
+    .from("return_requests")
+    .select("order_id, returngo_rma_id")
+    .eq("id", requestId)
+    .maybeSingle();
+
+  if (!request?.returngo_rma_id) {
+    throw new Error("No ReturnGO RMA exists for this return.");
+  }
+
+  try {
+    const result = await getReturnGoRma(String(request.returngo_rma_id));
+    if (!result.id) throw new Error("ReturnGO could not find this RMA.");
+
+    await admin
+      .from("return_requests")
+      .update({
+        returngo_status: result.status || null,
+        returngo_label_url: result.labelUrl || null,
+        returngo_error: null,
+        returngo_synced_on: new Date().toISOString(),
+        updated_on: new Date().toISOString(),
+      })
+      .eq("id", requestId);
+
+    await logActivity(
+      requestId,
+      "returngo_sync",
+      `ReturnGO status synchronized${result.status ? ` (${result.status})` : ""}`
+    );
+
+    revalidatePath("/admin/returns");
+    revalidatePath(`/account/orders/${request.order_id}`);
+
+    return result;
+  } catch (rawError) {
+    const error = rawError instanceof Error ? rawError : new Error("ReturnGO sync failed.");
+    await admin
+      .from("return_requests")
+      .update({
+        returngo_error: error.message.slice(0, 2000),
+        returngo_synced_on: new Date().toISOString(),
+        updated_on: new Date().toISOString(),
+      })
+      .eq("id", requestId);
     throw error;
   }
 }

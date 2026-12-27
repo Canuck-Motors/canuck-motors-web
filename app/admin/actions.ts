@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { emailShipmentToCustomer } from "@/lib/shipment-email";
+import { emailOrderEvent, type OrderEmailKind } from "@/lib/order-status-email";
+import { trackingUrlFor } from "@/lib/tracking";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 async function requireStaff() {
   const supabase = await createClient();
@@ -161,6 +164,45 @@ export async function bulkChangePrice(
   revalidatePath("/", "layout");
 }
 
+// Tells the customer about out for delivery / delivered / cancelled changes (shipped has its own email below).
+async function emailStatusChange(orderId: string, status: string) {
+  if (["out_for_delivery", "delivered", "cancelled"].includes(status)) {
+    console.log(`${status} email:`, await emailOrderEvent(orderId, status as OrderEmailKind));
+  }
+}
+
+// TEST ONLY (local dev): jumps to any status, skipping the transition rules. Disabled in production.
+export async function testSetOrderStatus(orderId: string, status: string) {
+  if (process.env.NODE_ENV === "production") throw new Error("Not available in production.");
+  if (!["shipped", "out_for_delivery", "delivered", "cancelled"].includes(status)) throw new Error("Unsupported status.");
+  await requireStaff();
+  const patch: Record<string, unknown> = { status, fulfillment_status: status };
+  if (status === "delivered") { patch.delivered_on = new Date().toISOString(); patch.return_window_ends_on = new Date(Date.now() + 30 * 86400000).toISOString(); }
+  const { error } = await createAdminClient().from("orders").update(patch).eq("id", orderId);
+  if (error) throw new Error(error.message);
+  if (status === "shipped") console.log("Shipped status email:", await emailShipmentToCustomer({ orderId, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" }));
+  await emailStatusChange(orderId, status);
+  revalidatePath("/admin/orders");
+  revalidatePath(`/account/orders/${orderId}`);
+  revalidatePath("/account/orders");
+}
+
+export async function testSetOrdersStatus(orderIds: string[], status: string) {
+  if (process.env.NODE_ENV === "production") throw new Error("Not available in production.");
+  if (!["shipped", "out_for_delivery", "delivered", "cancelled"].includes(status)) throw new Error("Unsupported status.");
+  if (!orderIds.length) return;
+  await requireStaff();
+  const patch: Record<string, unknown> = { status, fulfillment_status: status };
+  if (status === "delivered") { patch.delivered_on = new Date().toISOString(); patch.return_window_ends_on = new Date(Date.now() + 30 * 86400000).toISOString(); }
+  const { error } = await createAdminClient().from("orders").update(patch).in("id", orderIds);
+  if (error) throw new Error(error.message);
+  if (status === "shipped") for (const id of orderIds) console.log("Shipped status email:", await emailShipmentToCustomer({ orderId: id, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" }));
+  for (const id of orderIds) await emailStatusChange(id, status);
+  revalidatePath("/admin/orders");
+  for (const id of orderIds) revalidatePath(`/account/orders/${id}`);
+  revalidatePath("/account/orders");
+}
+
 export async function updateOrderStatus(orderId: string, status: string) {
   const allowed = new Set(["cancelled", "processing", "packed", "ready_to_ship", "shipped", "out_for_delivery", "delivered"]);
 
@@ -179,7 +221,22 @@ export async function updateOrderStatus(orderId: string, status: string) {
     throw new Error(error.message);
   }
 
+  await emailStatusChange(orderId, status);
+
+  // Marking an order "shipped" by status alone (no tracking added) still tells the customer.
+  // When a shipment with tracking exists, adding it already sent the email, so we skip a second one.
+  if (status === "shipped") {
+    const admin = createAdminClient();
+    const { count } = await admin.from("shipments").select("id", { count: "exact", head: true }).eq("order_id", orderId);
+    if (!count) {
+      const msg = await emailShipmentToCustomer({ orderId, carrier: "", trackingNumber: "", trackingUrl: "", serviceLevel: "", estimatedDelivery: "" });
+      console.log("Shipped status email:", msg);
+    }
+  }
+
   revalidatePath("/admin/orders");
+  revalidatePath(`/account/orders/${orderId}`);
+  revalidatePath("/account/orders");
 }
 
 
@@ -192,6 +249,7 @@ export async function createShipment(
   estimatedDelivery = ""
 ) {
   const supabase = await requireStaff();
+  trackingUrl = trackingUrl.trim() || trackingUrlFor(carrier, trackingNumber) || "";
 
   const { error } = await supabase.rpc("admin_create_shipment", {
     p_order_id: orderId,
@@ -338,6 +396,26 @@ export async function setOrderNote(orderId: string, note: string) {
     throw new Error(
       error.message.includes("admin_set_order_note")
         ? "Run database/admin_order_notes.sql in the Supabase SQL editor first."
+        : error.message
+    );
+  }
+  revalidatePath("/admin/orders");
+}
+
+// What the carrier really charged for the label, so shipping profit/loss is visible per order.
+export async function setShippingCost(orderId: string, cost: number | null) {
+  await requireStaff();
+  if (cost != null && (!Number.isFinite(cost) || cost < 0 || cost > 1000)) {
+    throw new Error("Enter a label cost between 0 and 1000.");
+  }
+  const { error } = await createAdminClient()
+    .from("orders")
+    .update({ shipping_cost: cost })
+    .eq("id", orderId);
+  if (error) {
+    throw new Error(
+      error.message.includes("shipping_cost")
+        ? "Run database/standard_shipping.sql in the Supabase SQL editor first."
         : error.message
     );
   }

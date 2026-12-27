@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
+import { recordStripeTax } from "@/lib/stripe-tax";
+import { grandTotal, storedTaxLines } from "@/lib/order-totals";
+import { sendOrderConfirmation } from "@/lib/order-confirmation";
+import UberTracking from "@/components/uber/UberTracking";
+import { bookUberForOrder } from "@/lib/uber-booking";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { retrieveStripeCheckoutSession } from "@/lib/stripe";
 import SuccessBadge from "@/components/checkout/SuccessBadge";
+import Confetti from "@/components/checkout/Confetti";
 import AutoRefresh from "@/components/checkout/AutoRefresh";
-import { Clock } from "lucide-react";
+import { Clock, PackageCheck, PackageOpen, Truck, Check } from "lucide-react";
 
 export const instant = false;
 
@@ -63,7 +69,7 @@ export default async function CheckoutSuccessPage({
       const admin = createAdminClient();
       const { data: current } = await supabase
         .from("orders")
-        .select("id, payment_status, total_amount, currency")
+        .select("id, payment_status, total_amount, currency, delivery_method, delivery_fee, uber_dropoff, ship_to")
         .eq("id", payment.order_id)
         .eq("user_id", profile.id)
         .maybeSingle();
@@ -74,7 +80,10 @@ export default async function CheckoutSuccessPage({
           (session.metadata?.order_id || session.client_reference_id) === current.id;
 
         const amountMatches =
-          Number(session.amount_total) === Math.round(Number(current.total_amount) * 100);
+          Number(session.amount_total) ===
+          Math.round(Number(current.total_amount) * 100) +
+          Math.round(Number(current.delivery_fee ?? 0) * 100) +
+          Number(session.total_details?.amount_tax ?? 0); // tax is added by Stripe Tax
         const currencyMatches =
           String(session.currency || "").toLowerCase() ===
           String(current.currency || "CAD").toLowerCase();
@@ -120,16 +129,54 @@ export default async function CheckoutSuccessPage({
                 : {};
 
             const shipTo = session.collected_information?.shipping_details ?? session.shipping_details;
+            const uberDrop = current.uber_dropoff as
+              | { name?: string; street?: string; city?: string; state?: string; zip?: string }
+              | null;
+            const isUber = current.delivery_method === "uber" && !!uberDrop?.street;
+            // Standard shipping: the address was chosen in the cart and saved on the order.
+            const std = (current as { ship_to?: Record<string, string> | null }).ship_to;
+            const isStd = current.delivery_method === "standard" && !!std?.line1;
             await admin
               .from("orders")
               .update({
-                shipping_address: addr(shipTo?.name, shipTo?.address),
+                shipping_address: isUber
+                  ? {
+                      name: uberDrop?.name ?? null,
+                      line1: uberDrop?.street ?? null,
+                      line2: null,
+                      city: uberDrop?.city ?? null,
+                      province: uberDrop?.state ?? null,
+                      postal_code: uberDrop?.zip ?? null,
+                      country: "CA",
+                    }
+                  : isStd
+                    ? {
+                        name: std?.name ?? null,
+                        line1: std?.line1 ?? null,
+                        line2: std?.line2 || null,
+                        city: std?.city ?? null,
+                        province: std?.province ?? null,
+                        postal_code: std?.postal_code ?? null,
+                        country: "CA",
+                      }
+                    : addr(shipTo?.name, shipTo?.address),
                 billing_address: addr(session.customer_details?.name, session.customer_details?.address),
                 customer_name:
                   session.customer_details?.name ?? shipTo?.name ?? undefined,
                 customer_email: session.customer_details?.email ?? undefined,
               })
               .eq("id", current.id);
+
+            await recordStripeTax(admin, current.id, session.id, Number(session.amount_total ?? 0));
+            await sendOrderConfirmation(current.id);
+
+            if (current.delivery_method === "uber") {
+              try {
+                await bookUberForOrder(current.id);
+              } catch (uberError) {
+                console.error("[uber] Booking failed for order", current.id, uberError);
+              }
+            }
           } else {
             console.error("Success-page payment sync failed:", finalizeError.message);
           }
@@ -148,6 +195,10 @@ export default async function CheckoutSuccessPage({
         payment_status: string;
         total_amount: number;
         currency: string;
+        delivery_method?: string | null;
+        delivery_fee?: number | null;
+        sales_tax?: number | null;
+        tax_lines?: unknown;
         order_items?: { product_name: string; sku: string; quantity: number; unit_price: number }[] | null;
       }
     | null = null;
@@ -156,7 +207,7 @@ export default async function CheckoutSuccessPage({
     const { data } = await supabase
       .from("orders")
       .select(
-        "id, order_number, status, payment_status, total_amount, currency, order_items(product_name, sku, quantity, unit_price)"
+        "id, order_number, status, payment_status, total_amount, delivery_fee, sales_tax, tax_lines, currency, delivery_method, order_items(product_name, sku, quantity, unit_price)"
       )
       .eq("id", payment.order_id)
       .eq("user_id", profile.id)
@@ -171,9 +222,13 @@ export default async function CheckoutSuccessPage({
   const items = order?.order_items ?? [];
 
   return (
-    <main className="min-h-screen bg-secondary/40">
-      <div className="mx-auto max-w-3xl px-6 py-16">
-        <div className="rounded-3xl border bg-white p-8 text-center md:p-12">
+    <main className="relative min-h-screen overflow-hidden bg-[linear-gradient(180deg,#fff1f1_0%,#ffffff_38%,#f7f7f8_100%)]">
+      {paid && <Confetti />}
+      <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-brand/10 blur-3xl" aria-hidden="true" />
+      <div className="pointer-events-none absolute -right-24 top-40 h-96 w-96 rounded-full bg-emerald-300/15 blur-3xl" aria-hidden="true" />
+      <div className="relative mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
+        {paid && order?.delivery_method === "uber" && <UberTracking orderId={order.id} />}
+        <div className="mt-8 overflow-hidden rounded-[32px] border border-black/5 bg-white p-6 text-center shadow-[0_24px_70px_rgba(0,0,0,0.08)] sm:p-8 md:p-12">
           {paid ? (
             <SuccessBadge />
           ) : (
@@ -186,15 +241,15 @@ export default async function CheckoutSuccessPage({
             </div>
           )}
 
-          <p className="mt-5 text-sm font-semibold uppercase tracking-[0.18em] text-brand">
+          <p className={`mt-5 text-sm font-semibold uppercase tracking-[0.18em] text-brand ${paid ? "cm-rise cm-rise-1" : ""}`}>
             {paid ? "Thank you" : "Checkout"}
           </p>
 
-          <h1 className="mt-3 text-3xl font-bold text-ink md:text-5xl">
+          <h1 className={`mt-3 text-4xl font-black tracking-[-0.04em] text-ink md:text-6xl ${paid ? "cm-rise cm-rise-2" : ""}`}>
             {paid ? "Order confirmed" : failed ? "Payment did not go through" : "Confirming your payment…"}
           </h1>
 
-          <p className="mt-4 leading-7 text-muted-foreground">
+          <p className={`mx-auto mt-4 max-w-xl leading-7 text-muted-foreground ${paid ? "cm-rise cm-rise-3" : ""}`}>
             {paid
               ? "Thanks for shopping with Canuck Motors. We are getting your order ready to ship."
               : failed
@@ -204,8 +259,44 @@ export default async function CheckoutSuccessPage({
 
           {!paid && !failed && <AutoRefresh />}
 
+          {paid && (
+            <ol className="cm-rise cm-rise-4 mx-auto mt-9 grid max-w-xl grid-cols-3 text-center" aria-label="What happens next">
+              {[
+                { icon: Check, title: "Confirmed", text: "Receipt sent to your email", state: "done" },
+                { icon: PackageOpen, title: "We pack it", text: "Your parts are being prepared", state: "now" },
+                {
+                  icon: order?.delivery_method === "uber" ? Truck : PackageCheck,
+                  title: order?.delivery_method === "uber" ? "On the road" : "Shipped",
+                  text: order?.delivery_method === "uber" ? "A driver brings it today" : "Tracking comes by email",
+                  state: "next",
+                },
+              ].map((step, i) => (
+                <li key={step.title} className="relative px-1">
+                  {i > 0 && (
+                    <span className="absolute left-[-50%] right-[50%] top-5 h-0.5 bg-black/10" aria-hidden="true">
+                      {i === 1 && <span className="cm-step-line absolute inset-0 bg-emerald-500" />}
+                    </span>
+                  )}
+                  <span
+                    className={`relative mx-auto grid h-10 w-10 place-items-center rounded-full ${
+                      step.state === "done"
+                        ? "bg-emerald-500 text-white"
+                        : step.state === "now"
+                          ? "cm-dot-pulse bg-brand text-white"
+                          : "bg-secondary text-muted-foreground"
+                    }`}
+                  >
+                    <step.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <p className="mt-2 text-sm font-black text-ink">{step.title}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{step.text}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+
           {order && (
-            <div className="mx-auto mt-8 max-w-md rounded-2xl bg-secondary p-5 text-left">
+            <div className={`mx-auto mt-9 max-w-md rounded-2xl border border-black/5 bg-secondary p-5 text-left ${paid ? "cm-rise cm-rise-5" : ""}`}>
               <dl className="space-y-3 text-sm">
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted-foreground">Order number</dt>
@@ -238,21 +329,33 @@ export default async function CheckoutSuccessPage({
                     ))}
                   </div>
                 )}
+                {Number(order.delivery_fee ?? 0) > 0 && (
+                  <div className="flex justify-between gap-4 border-t border-black/10 pt-3">
+                    <dt className="text-ink">{order.delivery_method === "uber" ? "Uber same-day delivery" : "Standard shipping"}</dt>
+                    <dd className="font-semibold text-ink">${Number(order.delivery_fee).toFixed(2)}</dd>
+                  </div>
+                )}
+                {storedTaxLines(order.tax_lines).map((t) => (
+                  <div key={t.name} className="flex justify-between gap-4">
+                    <dt className="text-ink">{t.name}</dt>
+                    <dd className="font-semibold text-ink">${(Number(t.cents) / 100).toFixed(2)}</dd>
+                  </div>
+                ))}
                 <div className="flex justify-between gap-4 border-t border-black/10 pt-3 text-base">
                   <dt className="font-semibold text-ink">Total</dt>
                   <dd className="font-black text-ink">
-                    ${Number(order.total_amount).toFixed(2)} {order.currency}
+                    ${grandTotal(order).toFixed(2)} {order.currency}
                   </dd>
                 </div>
               </dl>
             </div>
           )}
 
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <div className={`mt-9 flex flex-wrap justify-center gap-3 ${paid ? "cm-rise cm-rise-6" : ""}`}>
             {order ? (
               <Link
                 href={`/account/orders/${order.id}`}
-                className="rounded-full bg-brand px-6 py-3 text-sm font-semibold text-white"
+                className="rounded-full bg-brand px-7 py-3.5 text-sm font-bold text-white shadow-lg transition duration-200 hover:-translate-y-0.5 hover:bg-brand-dark"
               >
                 View my order
               </Link>
@@ -266,7 +369,7 @@ export default async function CheckoutSuccessPage({
             )}
             <Link
               href="/"
-              className="rounded-full border bg-white px-6 py-3 text-sm font-semibold text-ink"
+              className="rounded-full border border-black/15 bg-white px-7 py-3.5 text-sm font-bold text-ink transition duration-200 hover:-translate-y-0.5 hover:border-brand hover:text-brand"
             >
               Continue shopping
             </Link>

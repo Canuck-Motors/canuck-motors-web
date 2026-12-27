@@ -3,11 +3,26 @@
 import LanguageSwitch from "@/components/i18n/LanguageSwitch";
 import Image from "next/image";
 import Link from "next/link";
-import { Search, ShoppingCart, UserRound, LogOut, LayoutDashboard, Package, ChevronDown } from "lucide-react";
+import { ShoppingCart, UserRound, LogOut, LayoutDashboard, Package, ChevronDown } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
-import LoadingAnimation from "@/components/LoadingAnimation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
+import SearchBox from "@/components/SearchBox";
+import { getMiniCart } from "@/app/cart/mini-actions";
+
+function initialOf(user: { user_metadata?: Record<string, unknown>; email?: string | null } | null) {
+  const meta = user?.user_metadata ?? {};
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const first = str(meta.first_name);
+  const last = str(meta.last_name);
+  // first + last initial ("Ansaf Khan" -> "AK"); fall back to the full name, then the email
+  if (first && last) return (first[0] + last[0]).toUpperCase();
+  const words = (str(meta.full_name) || str(meta.name) || first).split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+  if (words.length === 1) return words[0][0].toUpperCase();
+  const email = user?.email?.trim() ?? "";
+  return email ? email[0].toUpperCase() : "";
+}
 
 export default function Header() {
   const [supabase] = useState(() => createClient());
@@ -18,9 +33,12 @@ export default function Header() {
   const [searchText, setSearchText] = useState("");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [accountLabel, setAccountLabel] = useState("Account");
+  const [initial, setInitial] = useState("");
+  const menuRef = useRef<HTMLDivElement>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isStaff, setIsStaff] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -36,6 +54,49 @@ export default function Header() {
       active = false;
     };
   }, [supabase, isAuthenticated]);
+
+  // Phones have no hover: tapping anywhere outside, or changing page, closes the account menu.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const away = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [menuOpen]);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadCartCount = async () => {
+      try {
+        const cart = await getMiniCart();
+        if (active) {
+          setCartCount(cart.lines.reduce((total, line) => total + Number(line.quantity || 0), 0));
+        }
+      } catch {
+        if (active) setCartCount(0);
+      }
+    };
+
+    const refreshCartCount = () => {
+      void loadCartCount();
+    };
+
+    void loadCartCount();
+    window.addEventListener("cm-cart-added", refreshCartCount);
+    window.addEventListener("cm-cart-changed", refreshCartCount);
+
+    return () => {
+      active = false;
+      window.removeEventListener("cm-cart-added", refreshCartCount);
+      window.removeEventListener("cm-cart-changed", refreshCartCount);
+    };
+  }, [pathname]);
 
   // The header lives in the layout, so its text would otherwise stay on every
   // page. On a search results page show what was searched; anywhere else clear it.
@@ -69,6 +130,15 @@ export default function Header() {
           ? firstName.trim()
           : "Account"
       );
+      setInitial(initialOf(user));
+
+      // The last name is kept in the users table, so add it to the badge ("AK") once it loads
+      if (user && !user.user_metadata?.last_name) {
+        const { data: row } = await supabase.from("users").select("first_name,last_name").eq("auth_user_id", user.id).maybeSingle();
+        if (mounted && row?.last_name) {
+          setInitial(initialOf({ ...user, user_metadata: { ...user.user_metadata, first_name: row.first_name || user.user_metadata?.first_name, last_name: row.last_name } }));
+        }
+      }
 
       setAuthLoading(false);
     };
@@ -88,6 +158,7 @@ export default function Header() {
           ? firstName.trim()
           : "Account"
       );
+      setInitial(initialOf(user));
 
       setAuthLoading(false);
     });
@@ -116,17 +187,19 @@ export default function Header() {
   return (
     <>
     <header className="sticky top-0 z-50 w-full border-b border-black/5 bg-white shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
-      <div className="flex w-full items-center gap-3 px-3 py-3 sm:px-5 md:gap-6">
+      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-5 md:flex-nowrap md:gap-6 md:py-3">
         <Link
           href="/"
           aria-label="Canuck Motors home"
           className="shrink-0 transition duration-200 hover:opacity-80"
         >
           <Image
-            src="/logo/canuck-motors.png"
+            src="/logo/Canuck-Motors.png"
             alt="Canuck Motors"
-            width={110}
-            height={46}
+            width={1402}
+            height={316}
+            sizes="(min-width: 768px) 200px, 180px"
+            quality={95}
             priority
             className="-ml-1 h-10 w-auto md:h-11"
           />
@@ -136,37 +209,18 @@ export default function Header() {
           <label htmlFor="site-search" className="sr-only">
             Search Canuck Motors products
           </label>
-          <div className="flex w-full overflow-hidden rounded-full border border-black/10 bg-secondary shadow-inner transition focus-within:border-brand/60 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand/10">
-            <div className="flex items-center pl-4 text-muted-foreground">
-              <Search className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <input
-              id="site-search"
-              type="search"
-              placeholder="Search part number or product..."
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-              className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm text-ink outline-none placeholder:text-muted-foreground/75"
-            />
-            <button
-              type="button"
-              onClick={handleSearch}
-              className="bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-dark"
-            >
-              Search
-            </button>
-          </div>
+          <SearchBox value={searchText} onChange={setSearchText} onSubmit={handleSearch} />
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           {!authLoading &&
             (isAuthenticated ? (
               <>
                 <div
+                  ref={menuRef}
                   className="group relative"
-                  onMouseEnter={() => setMenuOpen(true)}
-                  onMouseLeave={() => setMenuOpen(false)}
+                  onPointerEnter={(e) => e.pointerType === "mouse" && setMenuOpen(true)}
+                  onPointerLeave={(e) => e.pointerType === "mouse" && setMenuOpen(false)}
                   onBlur={(e) => {
                     if (!e.currentTarget.contains(e.relatedTarget)) setMenuOpen(false);
                   }}
@@ -175,12 +229,21 @@ export default function Header() {
                     type="button"
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
+                    aria-label={`Account menu (${accountLabel})`}
                     onClick={() => setMenuOpen((o) => !o)}
                     className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-ink transition hover:bg-brand-tint hover:text-brand"
                   >
-                    <UserRound className="h-4 w-4" aria-hidden="true" />
+                    {initial ? (
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand text-xs font-black tracking-tight text-white sm:hidden"
+                      >
+                        {initial}
+                      </span>
+                    ) : null}
+                    <UserRound className={`h-4 w-4 ${initial ? "hidden sm:block" : ""}`} aria-hidden="true" />
                     <span className="hidden sm:inline">{accountLabel}</span>
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ChevronDown className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
                   </button>
                   {menuOpen && (
                     <div
@@ -250,11 +313,21 @@ export default function Header() {
           >
             <ShoppingCart className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">Cart</span>
+            <span
+              aria-label={`${cartCount} item${cartCount === 1 ? "" : "s"} in cart`}
+              className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-black leading-none text-white shadow-md ring-2 ring-white"
+            >
+              {cartCount > 99 ? "99+" : cartCount}
+            </span>
           </Link>
         </div>
       </div>
     </header>
-    <LoadingAnimation variant="page" show={searching} message="Searching our catalog..." />
+    {searching && (
+      <div className="fixed inset-x-0 top-0 z-[120] h-1 overflow-hidden bg-brand/20" role="progressbar" aria-label="Searching">
+        <div className="cm-topbar h-full w-1/3 bg-brand" />
+      </div>
+    )}
     </>
   );
 }

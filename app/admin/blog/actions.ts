@@ -1,5 +1,7 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+import { after } from "next/server";
 import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -11,6 +13,7 @@ import {
   type Draft,
   type Research,
 } from "@/lib/blog-ai";
+import { readJob, writeJob, type BlogJob } from "@/lib/blog-job";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -57,6 +60,72 @@ export async function stepSaveDraft(draft: Draft, research: Research): Promise<R
     const saved = await saveDraft(draft, research, "admin");
     revalidatePath("/admin/blog");
     return { ok: true, data: { id: saved.id, products: saved.products, photos: saved.photos, stock: saved.stock, photoNote: saved.photoNote } };
+  } catch (e) {
+    return { ok: false, error: fail(e) };
+  }
+}
+
+// Runs the whole generation on the server in the background. The page only starts it and then checks
+// progress, so locking the phone, taking a call or switching tabs cannot interrupt it.
+export async function startBlogJob(topic: string): Promise<Result<{ id: string }>> {
+  try {
+    await requireAdmin();
+    const clean = topic.trim().slice(0, 200);
+    if (!clean) throw new Error("Write a topic first.");
+    const id = randomUUID();
+    const job: BlogJob = { status: "running", step: 0, topic: clean, startedAt: Date.now() };
+    await writeJob(id, job);
+    // Moves to the next step, unless the admin pressed Stop in the meantime.
+    const advance = async (step: number) => {
+      if ((await readJob(id))?.status === "cancelled") return false;
+      await writeJob(id, { ...job, step });
+      return true;
+    };
+    after(async () => {
+      try {
+        const research = await researchStep("auto", clean);
+        if (!(await advance(1))) return;
+        const tailored = await tailorStep(research);
+        if (!(await advance(2))) return;
+        const human = await humanizeStep(tailored);
+        if (!(await advance(3))) return;
+        const saved = await saveDraft(human, research, "admin");
+        await writeJob(id, {
+          ...job,
+          status: "done",
+          step: 3,
+          result: { id: saved.id, products: saved.products, photos: saved.photos, stock: saved.stock, photoNote: saved.photoNote },
+        });
+      } catch (e) {
+        console.error("Blog generation failed:", e);
+        await writeJob(id, { ...job, status: "error", error: fail(e) }).catch(() => {});
+      }
+    });
+    return { ok: true, data: { id } };
+  } catch (e) {
+    return { ok: false, error: fail(e) };
+  }
+}
+
+export async function cancelBlogJob(id: string): Promise<Result<null>> {
+  try {
+    await requireAdmin();
+    const job = await readJob(id);
+    if (job && job.status === "running") await writeJob(id, { ...job, status: "cancelled" });
+    return { ok: true, data: null };
+  } catch (e) {
+    return { ok: false, error: fail(e) };
+  }
+}
+
+export async function getBlogJob(id: string): Promise<Result<BlogJob | null>> {
+  try {
+    await requireAdmin();
+    const job = await readJob(id);
+    if (job && job.status === "running" && Date.now() - job.startedAt > 7 * 60 * 1000) {
+      return { ok: true, data: { ...job, status: "error", error: "This took too long and was stopped. Please try again." } };
+    }
+    return { ok: true, data: job };
   } catch (e) {
     return { ok: false, error: fail(e) };
   }

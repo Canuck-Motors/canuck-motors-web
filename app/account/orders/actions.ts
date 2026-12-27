@@ -5,6 +5,23 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createStripeRefund } from "@/lib/stripe";
+import { emailOrderEvent, emailReturnSubmitted } from "@/lib/order-status-email";
+
+const UBER_LOCKED_MESSAGE =
+  "Uber same-day delivery orders cannot be cancelled, returned or exchanged. Questions? Email contactus@canuckmotors.ca or call 604-445-0147.";
+
+// Uber same-day delivery orders are final sale: no cancellation, return or exchange.
+async function assertNotUberOrder(orderId: string, userAuthId: string) {
+  const admin = createAdminClient();
+  const { data: profile } = await admin.from("users").select("id").eq("auth_user_id", userAuthId).maybeSingle();
+  const { data: order } = await admin
+    .from("orders")
+    .select("delivery_method, user_id")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!order || !profile || order.user_id !== profile.id) return; // the cancel RPC rejects this itself
+  if (order.delivery_method === "uber") throw new Error(UBER_LOCKED_MESSAGE);
+}
 
 export async function requestCancellation(orderId: string, reason: string) {
   const supabase = await createClient();
@@ -13,6 +30,7 @@ export async function requestCancellation(orderId: string, reason: string) {
   if (!auth.user) {
     redirect("/login");
   }
+  await assertNotUberOrder(orderId, auth.user.id);
 
   const { data: result, error } = await supabase.rpc("request_order_cancellation", {
     p_order_id: orderId,
@@ -72,6 +90,7 @@ export async function requestCancellation(orderId: string, reason: string) {
     }
   }
 
+  console.log("Cancellation email:", await emailOrderEvent(orderId, "cancelled"));
   revalidatePath(`/account/orders/${orderId}`);
   revalidatePath("/account/orders");
 }
@@ -81,6 +100,7 @@ export async function cancelOrderItem(orderId: string, orderItemId: number, reas
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/login");
+  await assertNotUberOrder(orderId, auth.user.id);
 
   const { data: prepared, error } = await supabase.rpc("prepare_item_cancellation", {
     p_order_item_id: orderItemId,
@@ -138,6 +158,7 @@ export async function cancelOrderItem(orderId: string, orderItemId: number, reas
     throw new Error("The refund could not be completed, so the item was not cancelled. Please try again or contact support.");
   }
 
+  console.log("Item cancellation email:", await emailOrderEvent(orderId, "item_cancelled", { amount: Number(row.amount) }));
   revalidatePath(`/account/orders/${orderId}`);
   revalidatePath("/account/orders");
   revalidatePath("/admin/orders");
@@ -208,6 +229,34 @@ export async function requestReturnOrExchange(input: {
     redirect("/login");
   }
 
+  await assertNotUberOrder(input.orderId, auth.user.id);
+
+  // One return per item: block a new request for quantity that is already being returned.
+  {
+    const admin = createAdminClient();
+    const { data: open } = await admin
+      .from("return_request_items")
+      .select("order_item_id, quantity, return_requests!inner(order_id, status)")
+      .eq("return_requests.order_id", input.orderId)
+      .not("return_requests.status", "in", '("rejected","cancelled")');
+    const { data: oi } = await admin
+      .from("order_items")
+      .select("id, quantity")
+      .eq("order_id", input.orderId)
+      .in("id", input.items.map((i) => i.order_item_id));
+    const already = new Map<number, number>();
+    for (const r of open ?? []) {
+      already.set(Number(r.order_item_id), (already.get(Number(r.order_item_id)) ?? 0) + Number(r.quantity));
+    }
+    const qtyBy = new Map((oi ?? []).map((r) => [Number(r.id), Number(r.quantity)]));
+    for (const item of input.items) {
+      const left = (qtyBy.get(item.order_item_id) ?? 0) - (already.get(item.order_item_id) ?? 0);
+      if (item.quantity > left) {
+        throw new Error("A return has already been requested for this item.");
+      }
+    }
+  }
+
   const { error } = await supabase.rpc("create_return_request", {
     p_order_id: input.orderId,
     p_request_type: input.requestType,
@@ -220,6 +269,63 @@ export async function requestReturnOrExchange(input: {
     throw new Error(error.message);
   }
 
+  // The request that was just created (newest one for this order)
+  const { data: created } = await createAdminClient()
+    .from("return_requests")
+    .select("id")
+    .eq("order_id", input.orderId)
+    .order("requested_on", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  console.log("Return submitted email:", await emailReturnSubmitted({ ...input, requestId: created?.id ? String(created.id) : null }));
+
   revalidatePath(`/account/orders/${input.orderId}`);
   revalidatePath("/account/orders");
+}
+
+
+// The customer changed their mind (or pressed Return by mistake): withdraw a return before the part is on its way back.
+export async function cancelReturnRequest(orderId: string, requestId: string) {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) redirect("/login");
+
+  const { data: profile } = await supabase.from("users").select("id").eq("auth_user_id", auth.user.id).maybeSingle();
+  if (!profile) throw new Error("Customer profile is unavailable.");
+
+  const admin = createAdminClient();
+  const { data: order } = await admin.from("orders").select("id, user_id").eq("id", orderId).maybeSingle();
+  if (!order || order.user_id !== profile.id) throw new Error("Order not found.");
+
+  const { data: request } = await admin
+    .from("return_requests")
+    .select("id, status, amazon_rma_id, return_tracking_number")
+    .eq("id", requestId)
+    .eq("order_id", orderId)
+    .maybeSingle();
+  if (!request) throw new Error("Return request not found.");
+
+  if (!["requested", "under_review", "approved"].includes(String(request.status)) || request.amazon_rma_id || request.return_tracking_number) {
+    throw new Error("This return can no longer be cancelled online. Email contactus@canuckmotors.ca or call 604-445-0147.");
+  }
+
+  const { error } = await admin
+    .from("return_requests")
+    .update({ status: "cancelled", updated_on: new Date().toISOString() })
+    .eq("id", requestId);
+  if (error) throw new Error(error.message);
+
+  try {
+    await admin.rpc("admin_log_return_activity", {
+      p_request_id: requestId,
+      p_action: "status",
+      p_detail: "Customer cancelled this return request",
+    });
+  } catch {
+    // history is optional
+  }
+
+  revalidatePath(`/account/orders/${orderId}`);
+  revalidatePath("/account/orders");
+  revalidatePath("/admin/returns");
 }

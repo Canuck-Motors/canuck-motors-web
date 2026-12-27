@@ -37,22 +37,22 @@ const history = [
 const focus = [
   {
     title: "Precision Engineering",
-    img: "/about/focus.png",
+    img: "https://images.unsplash.com/photo-1760317890322-364a810cd4da?auto=format&fit=crop&w=1400&q=80",
     body: "We invest heavily in sourcing and engineering to deliver exceptional quality and performance. By leveraging strict manufacturing standards and rigorous testing, we ensure that our offerings consistently meet and exceed OEM specifications. Our goal is to provide technicians and drivers with parts that fit perfectly every time, and we keep improving our line, including our premium brake pads and timing belt kits.",
   },
   {
     title: "Reliability & Performance",
-    img: "/about/sustainr.png",
+    img: "/about/focus-reliability.jpg",
     body: "We use advanced materials and manufacturing processes so every component delivers long-term reliability. From the friction materials in our brake pads to the durability of our timing belts, quality is built into every detail. That minimizes premature failures and returns, and helps our customers save money and time.",
   },
   {
     title: "Safety First",
-    img: "/about/saftey.png",
+    img: "https://images.pexels.com/photos/29279937/pexels-photo-29279937.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1400&h=788",
     body: "Our products are critical to vehicle safety. Whether it is stopping power or engine timing, we ensure that our offerings not only meet but exceed safety standards, enhancing the protection and well-being of all road users. Precision manufacturing leads to parts that perform flawlessly under pressure.",
   },
   {
     title: "Value & Trust",
-    img: "/about/grsphup.png",
+    img: "https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=1400&q=80",
     body: "We prioritize quality without compromising on value. We strive to find the right balance between OEM-grade quality and cost, so high-quality brake and timing components stay accessible. Our goal is to build lasting relationships based on trust, satisfaction, and dependability.",
   },
 ];
@@ -157,7 +157,9 @@ export default function AboutPage() {
                 className="cm-reveal group overflow-hidden rounded-[26px] border border-black/5 bg-white shadow-[0_14px_40px_rgba(0,0,0,0.06)] transition duration-300 hover:-translate-y-1 hover:border-brand/25"
               >
                 <div className="relative aspect-[16/9] bg-ink">
-                  <Image src={f.img} alt={f.title} fill sizes="(min-width: 768px) 45vw, 100vw" className="object-cover opacity-90 transition duration-500 group-hover:scale-105" />
+                  <div className="absolute inset-0 transition duration-500 group-hover:scale-105">
+                    <Image src={f.img} alt={f.title} fill sizes="(min-width: 768px) 45vw, 100vw" className="object-cover" />
+                  </div>
                 </div>
                 <div className="p-6">
                   <h3 className="text-xl font-black text-ink">{f.title}</h3>

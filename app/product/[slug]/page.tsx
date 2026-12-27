@@ -1,15 +1,21 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { withMaterial } from "@/lib/material";
 import Link from "next/link";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
 import { createPublicClient } from "@/lib/supabase/public";
-import { addToCart } from "@/app/cart/actions";
 import ProductTabs from "@/components/ProductTabs";
-import AddToCartButton from "@/components/AddToCartButton";
+import AddToCartSlot from "@/components/AddToCartSlot";
+import FitCheck from "@/components/product/FitCheck";
+import StickyBuyBar from "@/components/product/StickyBuyBar";
+import ProductReviews from "@/components/ProductReviews";
+import StarRating from "@/components/StarRating";
+import { ratingForSku } from "@/lib/amazon-reviews";
 import ProductGallery from "@/components/ProductGallery";
 import { getProductImages } from "@/lib/product-images";
 import { getFitments, getInterchanges, getOeNumbers, getSpecs } from "@/lib/product-details";
+import { isPlainPhoto } from "@/lib/plain-photos";
 import { safeJsonLd } from "@/lib/json-ld";
 
 type PageProps = {
@@ -201,6 +207,30 @@ export default async function ProductDetailPage({
     product.meta_description?.trim() ||
     "Product details from Canuck Motors.";
 
+  const descriptionLines = description
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const overviewText =
+    descriptionLines.find(
+      (line) =>
+        !/^[A-Z][A-Z\s&/-]{2,}$/.test(line) &&
+        !/^[•·*-]/.test(line)
+    ) || descriptionLines[0] || description;
+
+  const keyFeaturesIndex = descriptionLines.findIndex(
+    (line) => line.toUpperCase() === "KEY FEATURES"
+  );
+  const descriptionHighlights =
+    keyFeaturesIndex >= 0
+      ? descriptionLines
+          .slice(keyFeaturesIndex + 1)
+          .filter((line) => !/^[A-Z][A-Z\s&/-]{2,}$/.test(line))
+          .slice(0, 4)
+          .map((line) => line.replace(/^[•·*\-]\s*/, ""))
+      : specs.slice(0, 4).map((spec) => `${spec.name}: ${spec.value}`);
+
   const productJsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -275,7 +305,7 @@ export default async function ProductDetailPage({
         }}
       />
 
-      <div className="cm-container py-10 md:py-14">
+      <div className="mx-auto w-full max-w-[1640px] px-4 py-10 sm:px-6 md:py-14 lg:px-8 xl:px-10">
         <nav aria-label="Breadcrumb" className="mb-8 text-sm text-muted-foreground">
           <ol className="flex flex-wrap items-center gap-2">
             <li>
@@ -296,12 +326,12 @@ export default async function ProductDetailPage({
           </ol>
         </nav>
 
-        <div className="grid gap-10 lg:grid-cols-[1.05fr_0.95fr]">
+        <div className="grid gap-8 lg:grid-cols-[1.06fr_0.94fr] xl:gap-12 2xl:grid-cols-[1.08fr_0.92fr]">
           <section
             aria-label={`${product.product_name} image`}
-            className="relative flex min-h-[420px] items-center justify-center overflow-hidden rounded-[30px] border border-black/5 bg-white p-8 shadow-[0_18px_55px_rgba(0,0,0,0.07)] before:absolute before:-right-24 before:-top-24 before:h-72 before:w-72 before:rounded-full before:bg-brand/10 before:blur-3xl"
+            className="relative flex min-h-[440px] items-center justify-center overflow-hidden rounded-[30px] border border-black/5 bg-white p-6 shadow-[0_18px_55px_rgba(0,0,0,0.07)] before:absolute before:-right-24 before:-top-24 before:h-72 before:w-72 before:rounded-full before:bg-brand/10 before:blur-3xl sm:p-8 xl:min-h-[500px]"
           >
-            <ProductGallery images={images} name={withMaterial(product.product_name, product.sku)} />
+            <ProductGallery images={images} name={withMaterial(product.product_name, product.sku)} plain={isPlainPhoto(product.sku)} />
           </section>
 
           <section>
@@ -318,6 +348,18 @@ export default async function ProductDetailPage({
                 Part number: <span className="font-medium text-ink">{product.sku}</span>
               </p>
             )}
+
+            {(() => {
+              const rating = ratingForSku(product.sku);
+              return rating ? (
+                <a href="#product-reviews-heading" className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-ink/80 hover:text-brand">
+                  <StarRating rating={rating.average} />
+                  <span>
+                    {rating.average.toFixed(1)} ({rating.count} {rating.count === 1 ? "review" : "reviews"})
+                  </span>
+                </a>
+              ) : null;
+            })()}
 
             {product.position && (
               <p className="mt-2 text-sm text-muted-foreground">
@@ -337,40 +379,52 @@ export default async function ProductDetailPage({
               )}
             </div>
 
-            <div className="mt-8 rounded-[24px] border border-brand/15 bg-brand-tint/55 p-5 shadow-sm">
-              <h2 className="text-lg font-semibold text-ink">
-                Vehicle compatibility
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                {compatibilityCount === null
-                  ? "Use the vehicle finder to confirm compatibility for your vehicle."
-                  : compatibilityCount > 0
-                    ? `Mapped to ${compatibilityCount.toLocaleString()} vehicle configuration${compatibilityCount === 1 ? "" : "s"} in our catalog. See the Vehicle Compatibility list below to confirm your exact year, make, model, engine, and trim.`
-                    : "Compatibility mappings are not currently available for this product."}
-              </p>
-              {/* ProductTabs opens the Vehicle Compatibility tab on click */}
-              <a
-                href="#compatibility"
-                data-open-tab="compatibility"
-                className="mt-4 inline-flex text-sm font-semibold text-brand hover:underline"
-              >
-                Check vehicle fitment
-              </a>
-            </div>
-
-            <div className="mt-6 flex flex-wrap gap-3">
-              <AddToCartButton action={addToCart.bind(null, product.id)} />
-
-              {product.amazon_url && (
+            <section className="mt-6 rounded-2xl border border-black/5 bg-secondary/45 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs font-black uppercase tracking-[0.14em] text-brand">
+                  Product overview
+                </p>
                 <a
-                  href={product.amazon_url}
-                  rel="nofollow sponsored noopener noreferrer"
-                  target="_blank"
-                  className="rounded-full border border-input bg-white px-6 py-3 text-sm font-semibold text-ink transition hover:border-brand hover:text-brand"
+                  href="#description"
+                  data-open-tab="description"
+                  className="text-xs font-bold text-brand hover:underline"
                 >
-                  View purchase option
+                  Full details
                 </a>
+              </div>
+
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                {overviewText}
+              </p>
+
+              {descriptionHighlights.length > 0 && (
+                <ul className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+                  {descriptionHighlights.map((feature) => (
+                    <li key={feature} className="flex items-start gap-2 text-sm text-ink">
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+                      <span>{feature}</span>
+                    </li>
+                  ))}
+                </ul>
               )}
+            </section>
+
+            <FitCheck
+              count={compatibilityCount}
+              rows={[...new Map(fitments.map((f) => [`${f.year}|${f.make}|${f.model}`, { year: f.year, make: f.make, model: f.model }])).values()]}
+            />
+
+            <div data-main-buy className="mt-6 flex flex-wrap gap-3">
+              <Suspense
+                fallback={
+                  <span className="inline-flex rounded-full bg-secondary px-6 py-3 text-sm font-bold text-muted-foreground">
+                    Checking stock...
+                  </span>
+                }
+              >
+                <AddToCartSlot productId={product.id} amazonUrl={product.amazon_url} />
+              </Suspense>
+
             </div>
           </section>
         </div>
@@ -383,6 +437,11 @@ export default async function ProductDetailPage({
           oe={oe}
           interchanges={interchanges}
         />
+
+        <ProductReviews sku={product.sku} />
+
+        <StickyBuyBar name={withMaterial(product.product_name, product.sku)} price={product.price} />
+        <div className="h-20 md:hidden" aria-hidden="true" />
       </div>
     </main>
   );

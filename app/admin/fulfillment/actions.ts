@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailShipmentToCustomer } from "@/lib/shipment-email";
-import { processFulfillmentQueue } from "@/lib/fulfillment";
+import { processFulfillmentQueue, syncAmazonMcfOrders, syncAmazonMcfPackageTracking } from "@/lib/fulfillment";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -16,6 +16,8 @@ async function requireAdmin() {
 }
 
 export async function saveFulfillmentSettings(input: {
+  amazonRedirectEnabled?: boolean;
+  uberEnabled?: boolean;
   amazonMcfEnabled: boolean;
   deliveryPartnerEnabled: boolean;
   preferredProvider: "amazon_mcf" | "delivery_partner";
@@ -30,6 +32,20 @@ export async function saveFulfillmentSettings(input: {
     p_amazon_shipping_speed: input.amazonShippingSpeed,
   });
   if (error) throw new Error(error.message);
+
+  const { error: redirectError } = await createAdminClient()
+    .from("fulfillment_settings")
+    .update({ amazon_redirect_enabled: Boolean(input.amazonRedirectEnabled) })
+    .eq("id", 1);
+  if (redirectError) throw new Error(redirectError.message);
+  if (input.uberEnabled !== undefined) {
+    const { error: uberError } = await createAdminClient()
+      .from("fulfillment_settings")
+      .update({ uber_enabled: input.uberEnabled })
+      .eq("id", 1);
+    if (uberError) throw new Error(`${uberError.message} (run database/uber_toggle.sql in Supabase first)`);
+  }
+  revalidatePath("/", "layout");
 
   // Keep already-paid, not-yet-shipped orders aligned with the current
   // fulfillment switches. This makes the Orders screen immediately follow
@@ -80,6 +96,16 @@ export async function overrideOrderFulfillment(
 
   revalidatePath("/admin/orders");
   revalidatePath("/admin/fulfillment");
+}
+
+export async function runAmazonMcfSyncNow() {
+  await requireAdmin();
+  const queued = await processFulfillmentQueue(25);
+  const outbound = await syncAmazonMcfOrders(50);
+  const tracking = await syncAmazonMcfPackageTracking(50);
+  revalidatePath("/admin/fulfillment");
+  revalidatePath("/admin/orders");
+  return JSON.stringify({ queued, outbound, tracking });
 }
 
 export async function processAmazonMcfQueueNow() {
@@ -463,4 +489,44 @@ export async function importAmazonTrackingSheet(formData: FormData) {
     skipped,
     errors: errors.slice(0, 25),
   };
+}
+
+// Instant on/off for Uber same-day delivery (no Save button needed).
+export async function setUberEnabled(enabled: boolean) {
+  await requireAdmin();
+  const { data, error } = await createAdminClient()
+    .from("fulfillment_settings")
+    .update({ uber_enabled: enabled })
+    .eq("id", 1)
+    .select("uber_enabled")
+    .single();
+  if (error) {
+    throw new Error(`${error.message}. Run database/uber_toggle.sql in Supabase first.`);
+  }
+  revalidatePath("/", "layout");
+  revalidatePath("/cart");
+  revalidatePath("/admin/fulfillment");
+  return Boolean(data?.uber_enabled);
+}
+
+
+
+// Instant on/off for ReturnGO return management.
+// This switch is independent from outbound fulfillment (Amazon MCF / delivery partner).
+export async function setReturnGoEnabled(enabled: boolean) {
+  await requireAdmin();
+  const { data, error } = await createAdminClient()
+    .from("fulfillment_settings")
+    .update({ returngo_enabled: enabled, updated_on: new Date().toISOString() })
+    .eq("id", 1)
+    .select("returngo_enabled")
+    .single();
+
+  if (error) {
+    throw new Error(`${error.message}. Ensure the ReturnGO database fields are installed.`);
+  }
+
+  revalidatePath("/admin/fulfillment");
+  revalidatePath("/admin/returns");
+  return Boolean(data?.returngo_enabled);
 }

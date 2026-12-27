@@ -258,6 +258,46 @@ async function fallbackOrFail(orderId: string, jobId: string, attempts: number, 
   });
 }
 
+export async function routeEligiblePaidOrders(limit = 100) {
+  const admin = createAdminClient();
+  const capped = Math.max(1, Math.min(250, Math.trunc(limit)));
+
+  const { data: orders, error } = await admin
+    .from("orders")
+    .select("id, delivery_method, payment_status, fulfillment_status, status")
+    .eq("payment_status", "paid")
+    .neq("delivery_method", "uber")
+    .in("fulfillment_status", ["unfulfilled", "processing", "packed"])
+    .not("status", "in", '("cancelled","refunded","delivered")')
+    .order("updated_on", { ascending: true })
+    .limit(capped);
+
+  if (error) throw new Error(error.message);
+
+  let routed = 0;
+  let failed = 0;
+
+  for (const order of orders ?? []) {
+    const { error: routeError } = await admin.rpc("route_order_fulfillment", {
+      p_order_id: order.id,
+    });
+
+    if (routeError) {
+      failed += 1;
+      console.error("Unable to route paid order for fulfillment:", order.id, routeError.message);
+      continue;
+    }
+
+    routed += 1;
+  }
+
+  return {
+    processed: (orders ?? []).length,
+    routed,
+    failed,
+  };
+}
+
 export async function processFulfillmentQueue(limit = 25): Promise<FulfillmentResult> {
   const admin = createAdminClient();
   const cappedLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
@@ -292,6 +332,24 @@ export async function processFulfillmentQueue(limit = 25): Promise<FulfillmentRe
       .maybeSingle();
 
     if (!claimed) continue;
+
+    // Uber same-day orders are delivered by an Uber courier, never by Amazon.
+    const { data: jobOrder } = await admin
+      .from("orders")
+      .select("delivery_method")
+      .eq("id", job.order_id)
+      .maybeSingle();
+    if (jobOrder?.delivery_method === "uber") {
+      await admin
+        .from("fulfillment_jobs")
+        .update({
+          status: "failed",
+          last_error: "Skipped: this order is delivered by Uber same-day.",
+          updated_on: new Date().toISOString(),
+        })
+        .eq("id", job.id);
+      continue;
+    }
 
     try {
       const submitted = await submitAmazonMcfOrder(String(job.order_id));
@@ -797,7 +855,12 @@ export async function syncAmazonMcfPackageTracking(limit = 50) {
       };
 
       if (allDelivered) {
-        orderPatch.delivered_on = deliveredOn;
+        const deliveredAt = deliveredOn ?? new Date().toISOString();
+        const returnWindowEndsOn = new Date(deliveredAt);
+        returnWindowEndsOn.setUTCDate(returnWindowEndsOn.getUTCDate() + 30);
+
+        orderPatch.delivered_on = deliveredAt;
+        orderPatch.return_window_ends_on = returnWindowEndsOn.toISOString();
         orderPatch.fulfillment_routing_status = "completed";
       }
 

@@ -112,7 +112,7 @@ export async function updateProfile(_prev: ProfileState, formData: FormData): Pr
   }
 
   // Keep the greeting (header and chat) in step with the new name
-  await supabase.auth.updateUser({ data: { first_name: firstName } }).catch(() => undefined);
+  await supabase.auth.updateUser({ data: { first_name: firstName, last_name: lastName || null } }).catch(() => undefined);
 
   revalidatePath("/account");
   return { ok: true, message: "Saved." };

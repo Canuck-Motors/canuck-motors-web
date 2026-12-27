@@ -85,6 +85,17 @@ export default function ChatLauncher() {
     checkChat(who);
   }, [who, open]);
 
+  // Other parts of the site (cart, product pages) can open the chat with this event
+  useEffect(() => {
+    const openChat = () => {
+      boxRef.current?.querySelector<HTMLElement>(".cm-window")?.getAnimations().forEach((x) => x.cancel());
+      setStarted(true);
+      setOpen(true);
+    };
+    window.addEventListener("cm-open-axel", openChat);
+    return () => window.removeEventListener("cm-open-axel", openChat);
+  }, []);
+
   useEffect(() => {
     const supabase = createClient();
     wipe(); // drop the old shared chat from before chats were per person
@@ -131,7 +142,7 @@ export default function ChatLauncher() {
           }}
           aria-label="Chat with Axel, our parts assistant"
           onAnimationEnd={() => setBounce(false)}
-          className={`${bounce ? "cm-launch-bounce" : "cm-pulse"} group fixed bottom-5 right-5 z-50 flex h-14 items-center gap-2 rounded-full pl-3.5 pr-5 shadow-xl transition hover:scale-105 ${
+          className={`group fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-14 sm:bottom-5 sm:right-5 items-center gap-2 rounded-full pl-3.5 pr-5 shadow-xl transition hover:scale-105 ${
             hasChat
               ? "border-2 border-brand bg-white text-brand hover:bg-brand-tint"
               : "bg-brand text-white hover:bg-brand-dark"
