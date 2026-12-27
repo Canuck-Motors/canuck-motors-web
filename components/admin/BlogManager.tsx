@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { CheckCircle2, ChevronDown, Circle, Loader2, Sparkles, XCircle } from "lucide-react";
 import {
   clearPhotos,
@@ -348,12 +349,12 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
         ))}
       </section>
 
-      {preview && (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-4" onClick={() => setPreview(null)}>
+      {preview && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto bg-black/60 p-4" onClick={() => setPreview(null)}>
           <div className="my-8 w-full max-w-3xl rounded-[24px] bg-white p-6 md:p-10" onClick={(e) => e.stopPropagation()}>
-            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <div className="flex flex-col gap-2">
               <h2 className="text-2xl font-black tracking-[-0.03em] text-ink">{preview.title}</h2>
-              <div className="flex shrink-0 gap-2">
+              <div className="sticky top-0 z-10 order-first -mx-2 flex justify-end gap-2 bg-white/95 px-2 py-2 backdrop-blur md:-mx-4">
                 {preview.status !== "published" && (
                   <button
                     type="button"
@@ -399,7 +400,8 @@ export default function BlogManager({ posts }: { posts: AdminPost[] }) {
               );
             })()}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {editing && (
