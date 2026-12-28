@@ -58,7 +58,9 @@ export default function FitCheck({ rows, count }: { rows: Row[]; count: number |
     () => [...new Set(upToModel.filter((r) => !engine || r.engine === engine).map((r) => r.trim).filter((t) => t && t !== "Unknown"))].sort(),
     [upToModel, engine],
   );
-  const ready = year && make && model;
+  const haveModel = Boolean(year && make && model);
+  // The answer only appears once the engine (and the trim, when there are trims) are chosen
+  const ready = haveModel && engine && (trim || trims.length === 0);
   const fits =
     ready &&
     upToModel.some((r) => (!engine || r.engine === engine) && (!trim || r.trim === trim));
@@ -182,7 +184,7 @@ export default function FitCheck({ rows, count }: { rows: Row[]; count: number |
                   setTrim("");
                 }}
               >
-                <option value="">{!model ? "Choose model first" : "Any engine"}</option>
+                <option value="">{!model ? "Choose model first" : "Select engine"}</option>
                 {engines.map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
               <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition group-focus-within:rotate-180 group-focus-within:text-brand" aria-hidden="true" />
@@ -192,7 +194,7 @@ export default function FitCheck({ rows, count }: { rows: Row[]; count: number |
           <label
             htmlFor="fit-trim"
             className={`group rounded-2xl border px-4 py-2.5 shadow-sm transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10 ${
-              !model ? "border-black/5 bg-black/[0.03]" : trim ? "border-brand/25 bg-white" : "border-black/10 bg-white"
+              !engine ? "border-black/5 bg-black/[0.03]" : trim ? "border-brand/25 bg-white" : "border-black/10 bg-white"
             }`}
           >
             <span className="block text-[10px] font-black uppercase tracking-[0.14em] text-brand">
@@ -203,12 +205,12 @@ export default function FitCheck({ rows, count }: { rows: Row[]; count: number |
                 id="fit-trim"
                 className={select}
                 value={trim}
-                disabled={!model}
+                disabled={!engine}
                 onChange={(e) => {
                   setTrim(e.target.value);
                 }}
               >
-                <option value="">{!model ? "Choose model first" : "Any trim"}</option>
+                <option value="">{!engine ? "Choose engine first" : "Select trim"}</option>
                 {trims.map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
               <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition group-focus-within:rotate-180 group-focus-within:text-brand" aria-hidden="true" />
@@ -248,6 +250,12 @@ export default function FitCheck({ rows, count }: { rows: Row[]; count: number |
         </p>
       )}
 
+      {haveModel && !ready && (
+        <p className="mt-3 text-sm font-semibold text-muted-foreground">
+          {!engine ? "Now pick your engine" : "Now pick your trim"} to check your exact vehicle.
+        </p>
+      )}
+
       {ready && (
         <p
           role="status"
@@ -258,9 +266,7 @@ export default function FitCheck({ rows, count }: { rows: Row[]; count: number |
           {fits ? <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
           <span>
             {fits
-              ? engine && trim
-                ? `Yes, it fits a ${vehicle}.`
-                : `Yes, it fits a ${vehicle}. Pick the engine and trim to check your exact vehicle.`
+              ? `Yes, it fits a ${vehicle}.`
               : `Not listed for a ${vehicle}. Check the full list below or ask us.`}
           </span>
         </p>
