@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import nodemailer from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { ImapFlow } from "imapflow";
@@ -21,6 +22,7 @@ export function emailDepartment(event: string, status: unknown): Department {
 
 type EmailMessage = {
   department: Department;
+  authentication?: boolean;
   to: string;
   subject: string;
   text: string;
@@ -112,6 +114,7 @@ export async function sendAppEmail(message: EmailMessage) {
   }
 
   const mail = {
+    ...(message.authentication ? { messageId: `<${randomUUID()}@canuckmotors.ca>` } : {}),
     from,
     to: message.to,
     subject: message.subject,
@@ -123,6 +126,9 @@ export async function sendAppEmail(message: EmailMessage) {
       : {}),
   };
   const result = await transporter.sendMail(mail);
+
+  // Never archive login links or verification codes in a shared mailbox.
+  if (message.authentication) return String(result.messageId || "");
 
   // SMTP does not file a copy in the mailbox's Sent folder, so put one there ourselves.
   // Best effort: a problem here must never make a sent email look like it failed.
