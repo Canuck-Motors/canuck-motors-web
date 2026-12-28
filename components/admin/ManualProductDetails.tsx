@@ -348,6 +348,12 @@ function Vehicles() {
   const [pasteText, setPasteText] = useState("");
   const pasted = parseVehiclePaste(pasteText);
   const vkey = (v: VehicleFileRow) => [v.year, v.endYear, v.make, v.model, v.engine, v.trim].join("|").toLowerCase();
+  // Rows still sitting in the paste box are saved too, so the count and the save never disagree.
+  const queued = (() => {
+    const seen = new Set(uploaded.map(vkey));
+    return pasted.rows.filter((r) => !seen.has(vkey(r)) && seen.add(vkey(r)));
+  })();
+  const allVehicles = [...uploaded, ...queued].slice(0, 500);
   function addPasted() {
     setUploaded((old) => {
       const seen = new Set(old.map(vkey));
@@ -407,7 +413,7 @@ function Vehicles() {
     }
   }
   return (
-    <Section icon={Car} title="Vehicle compatibility" count={selected.length + manual.length + uploaded.length}>
+    <Section icon={Car} title="Vehicle compatibility" count={selected.length + manual.length + allVehicles.length}>
       <div className="mt-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4">
         <p className="flex items-center gap-2 text-sm font-bold">
           <FileSpreadsheet size={18} className="text-brand" />
@@ -495,7 +501,7 @@ function Vehicles() {
           {pasteText.trim() && (
             <div className="mt-2" role="status">
               <p className="text-sm font-semibold">
-                {pasted.rows.length} vehicle{pasted.rows.length === 1 ? "" : "s"} recognised
+                {pasted.rows.length} vehicle{pasted.rows.length === 1 ? "" : "s"} recognised · included when you save
                 {pasted.problems.length > 0 && (
                   <span className="text-amber-800"> · {pasted.problems.length} need a fix</span>
                 )}
@@ -536,7 +542,7 @@ function Vehicles() {
               <div className="mt-2 flex gap-2">
                 <button type="button" className={add + " bg-brand-tint"} disabled={!pasted.rows.length} onClick={addPasted}>
                   <Plus size={16} />
-                  Add {pasted.rows.length} vehicle{pasted.rows.length === 1 ? "" : "s"}
+                  Move to list
                 </button>
                 <button type="button" className={add} onClick={() => setPasteText("")}>
                   Clear
@@ -567,7 +573,7 @@ function Vehicles() {
             </div>
           </div>
         )}
-        {uploaded.map((v, i) => (
+        {allVehicles.map((v, i) => (
           <span key={vkey(v) + i} hidden>
             <input type="hidden" name="newYear" value={v.year} />
             <input type="hidden" name="newEndYear" value={v.endYear} />
