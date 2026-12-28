@@ -1,14 +1,16 @@
 import ProductGridView from "@/components/ProductGridView";
 import BrandNeon from "@/components/BrandNeon";
 import VehicleParts from "@/components/VehicleParts";
+import VehicleSwitcher from "@/components/VehicleSwitcher";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { createPublicClient } from "@/lib/supabase/public";
 import Link from "next/link";
 import { ProductCard } from "@/components/ProductCard";
 import { groupProducts } from "@/lib/product-order";
 import { safeJsonLd } from "@/lib/json-ld";
 import { getHiddenCategoryFilter } from "@/lib/categories";
+import { findEngineGroup, groupTrims, type EngineGroup, type EngineRow, type TrimGroup } from "@/lib/engine-groups";
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ||
@@ -153,48 +155,46 @@ export default async function VehicleProductsPage({ params }: PageProps) {
   // FIND ENGINE (if in URL)
   // -----------------------------------------
 
-  let selectedEngine: {
-    id: number;
-    engine_name: string;
-    slug: string;
-  } | null = null;
+  let selectedEngine: EngineGroup | null = null;
+  let engineRows: EngineRow[] = [];
 
-  if (engine && selectedModel) {
+  if (selectedModel) {
     const { data } = await supabase
       .from("engine_sizes")
       .select("id, engine_name, slug")
       .eq("model_id", selectedModel.id)
-      .eq("slug", engine)
-      .maybeSingle();
+      .limit(1000);
+    engineRows = data ?? [];
+  }
 
-    if (!data) {
+  if (engine && selectedModel) {
+    selectedEngine = findEngineGroup(engineRows, engine);
+    if (!selectedEngine) {
       notFound();
     }
-    selectedEngine = data;
+    // Old links (".../1996cc-all", ".../1996cc-gas") go to the one engine page
+    if (engine !== selectedEngine.slug) {
+      permanentRedirect(["/products", year, make, model, selectedEngine.slug, trim].filter(Boolean).join("/"));
+    }
   }
 
   // -----------------------------------------
   // FIND TRIM (if in URL)
   // -----------------------------------------
 
-  let selectedTrim: {
-    id: number;
-    trim_name: string;
-    slug: string;
-  } | null = null;
+  let selectedTrim: TrimGroup | null = null;
 
   if (trim && selectedEngine) {
     const { data } = await supabase
       .from("trim")
       .select("id, trim_name, slug")
-      .eq("engine_size_id", selectedEngine.id)
-      .eq("slug", trim)
-      .maybeSingle();
+      .in("engine_size_id", selectedEngine.ids)
+      .limit(1000);
+    selectedTrim = groupTrims(data ?? []).find((t) => t.slug === trim) ?? null;
 
-    if (!data) {
+    if (!selectedTrim) {
       notFound();
     }
-    selectedTrim = data;
   }
 
   // -----------------------------------------
@@ -239,15 +239,15 @@ export default async function VehicleProductsPage({ params }: PageProps) {
     );
   }
   if (selectedEngine) {
-    productQuery = productQuery.eq(
+    productQuery = productQuery.in(
       "product_fitments.vehicle_fitments.engine_size_id",
-      selectedEngine.id,
+      selectedEngine.ids,
     );
   }
   if (selectedTrim) {
-    productQuery = productQuery.eq(
+    productQuery = productQuery.in(
       "product_fitments.vehicle_fitments.trim_id",
-      selectedTrim.id,
+      selectedTrim.ids,
     );
   }
 
@@ -263,8 +263,8 @@ export default async function VehicleProductsPage({ params }: PageProps) {
     yearRow.year,
     manufacturer?.manufacturer_name,
     selectedModel?.model_name,
-    selectedEngine?.engine_name,
-    selectedTrim?.trim_name,
+    selectedEngine?.label,
+    selectedTrim?.name,
   ]
     .filter(Boolean)
     .join(" ");
@@ -342,16 +342,23 @@ export default async function VehicleProductsPage({ params }: PageProps) {
             configuration.
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-2">
-            <span className={chip}>{yearRow.year}</span>
-            {manufacturer && <span className={chip}>{manufacturer.manufacturer_name}</span>}
-            {selectedModel && <span className={chip}>{selectedModel.model_name}</span>}
-            {selectedEngine && <span className={chip}>{selectedEngine.engine_name}</span>}
-            {selectedTrim && <span className={chip}>{selectedTrim.trim_name}</span>}
-            <span className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-black text-white">
-              {products.length} compatible {products.length === 1 ? "part" : "parts"}
-            </span>
-          </div>
+          <VehicleSwitcher
+            initial={{
+              year: String(yearRow.id),
+              make: manufacturer ? String(manufacturer.id) : "",
+              model: selectedModel ? String(selectedModel.id) : "",
+              engine: selectedEngine?.slug ?? "",
+              trim: selectedTrim?.slug ?? "",
+            }}
+            chips={[
+              String(yearRow.year),
+              manufacturer?.manufacturer_name,
+              selectedModel?.model_name,
+              selectedEngine?.label,
+              selectedTrim?.name,
+            ].filter(Boolean) as string[]}
+            count={products.length}
+          />
 
         </div>
       </section>

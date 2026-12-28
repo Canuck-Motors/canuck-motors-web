@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 // import { useRouter } from "next/router";
 import { useRouter } from "next/navigation";
 import { lookupVin } from "@/app/vin-actions";
+import { groupEngines, groupTrims, type EngineGroup, type TrimGroup } from "@/lib/engine-groups";
 
 const field =
   "w-full [color-scheme:light] [&>option]:bg-white [&>option]:text-ink appearance-none rounded-2xl border-2 border-black/25 bg-white py-3.5 pl-4 pr-12 text-base font-semibold text-ink shadow-sm outline-none transition duration-200 hover:border-black/50 focus:border-brand/60 focus:ring-4 focus:ring-brand/10 disabled:cursor-not-allowed disabled:bg-white disabled:text-ink/60 disabled:opacity-100";
@@ -216,8 +217,8 @@ export function Hero() {
     ManufacturerOption[]
   >([]);
   const [models, setModels] = useState<ModelOption[]>([]);
-  const [engines, setEngines] = useState<EngineOption[]>([]);
-  const [trims, setTrims] = useState<TrimOption[]>([]);
+  const [engines, setEngines] = useState<EngineGroup[]>([]);
+  const [trims, setTrims] = useState<TrimGroup[]>([]);
 
   // ---------------------------------------------
   // LOADING STATES
@@ -429,11 +430,8 @@ export function Hero() {
       }
     });
 
-    setEngines(
-      Array.from(uniqueEngines.values()).sort((a, b) =>
-        a.engine_name.localeCompare(b.engine_name),
-      ),
-    );
+    // ALL / GAS variants of one engine are listed once
+    setEngines(groupEngines(Array.from(uniqueEngines.values())));
 
     setLoadingEngines(false);
   };
@@ -442,13 +440,14 @@ export function Hero() {
   // ENGINE CHANGED
   // ---------------------------------------------
 
-  const handleEngineChange = async (engineId: string) => {
-    setEngine(engineId);
+  const handleEngineChange = async (engineKey: string) => {
+    setEngine(engineKey);
+    const engineIds = engines.find((g) => g.key === engineKey)?.ids ?? [];
 
     setTrim("");
     setTrims([]);
 
-    if (!engineId || !year || !make || !model) {
+    if (!engineKey || !engineIds.length || !year || !make || !model) {
       return;
     }
 
@@ -468,7 +467,7 @@ export function Hero() {
       .eq("year_id", Number(year))
       .eq("manufacturer_id", Number(make))
       .eq("model_id", Number(model))
-      .eq("engine_size_id", Number(engineId))
+      .in("engine_size_id", engineIds)
         .order("id")
         .range(from, to),
     );
@@ -482,16 +481,10 @@ export function Hero() {
     const uniqueTrims = new Map<number, TrimOption>();
 
     data?.forEach((row: any) => {
-      if (row.trim && row.trim.trim_name !== "Unknown") {
-        uniqueTrims.set(row.trim.id, row.trim);
-      }
+      if (row.trim) uniqueTrims.set(row.trim.id, row.trim);
     });
 
-    setTrims(
-      Array.from(uniqueTrims.values()).sort((a, b) =>
-        a.trim_name.localeCompare(b.trim_name),
-      ),
-    );
+    setTrims(groupTrims(Array.from(uniqueTrims.values())));
 
     setLoadingTrims(false);
   };
@@ -522,8 +515,8 @@ export function Hero() {
   const selectedYear = years.find((item) => item.id === Number(year));
   const selectedMake = manufacturers.find((item) => item.id === Number(make));
   const selectedModel = models.find((item) => item.id === Number(model));
-  const selectedEngine = engines.find((item) => item.id === Number(engine));
-  const selectedTrim = trims.find((item) => item.id === Number(trim));
+  const selectedEngine = engines.find((item) => item.key === engine);
+  const selectedTrim = trims.find((item) => item.slug === trim);
 
   const candidates = [
     selectedYear?.year,
@@ -722,8 +715,8 @@ export function Hero() {
                 </option>
 
                 {engines.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.engine_name}
+                  <option key={item.key} value={item.key}>
+                    {item.label}
                   </option>
                 ))}
               </select>
@@ -750,8 +743,8 @@ export function Hero() {
                 </option>
 
                 {trims.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.trim_name}
+                  <option key={item.slug} value={item.slug}>
+                    {item.name}
                   </option>
                 ))}
               </select>
