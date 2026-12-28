@@ -3,10 +3,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { listCategories } from "@/lib/parts";
+import { closedCategoryFor } from "@/lib/categories";
 import {
   findPartsByVin,
   findPartsForVehicle,
   searchCatalog,
+  closedCategoryForQuery,
   skuListedForVehicle,
   type CatalogProduct,
 } from "@/lib/catalog";
@@ -65,6 +67,7 @@ Other rules:
 - When you present a matched part, give its name, price, availability (in_stock = in stock, low_stock = low stock, out_of_stock = out of stock, unknown = say you can't confirm stock) and link. Then ask for the vehicle or VIN and call find_parts_for_vehicle / the VIN tool to verify fitment; only say it fits if that result lists the part.
 - If search_catalog finds NOTHING for a part number from another brand (status no_results), you MUST call web_search before replying; never answer "nothing found" and ask for details until you have tried it. Use web_search (at most 3 searches) to find out what that number is: which part type it is and which vehicles (year, make, model, engine) it fits, and other numbers the web lists as equivalent. Then: (a) call search_catalog for each equivalent number you found and only treat exact matches as confirmed; (b) call find_parts_for_vehicle with the vehicle and part type from the web result, to see which Canuck Motors parts our own fitment data lists for that vehicle. Tell the customer plainly that the vehicle information came from web sources, and that only the fitment shown by our catalog counts. If the web result names one or more vehicles, do NOT ask the customer which vehicle it is: immediately call find_parts_for_vehicle for the most specific application the web lists (year, make, model, engine) and show what our catalog has. Only ask for the vehicle when the web gives none. Present our parts as "possible alternatives for that vehicle", never as an exact replacement for their number unless search_catalog matched it exactly. If the web result is unclear or conflicting, say so and ask for the vehicle or VIN instead of guessing.
 - If the customer asks for the trim, engine or model of a VIN (or wants to know what a VIN is), call decode_vin and answer from its result. If trim is missing, say the VIN data does not list a trim (the VIN identifies the vehicle but not always the trim level) and, if useful, share the series, drive and engine it did give. Do not send them to their registration or insurance card for that.
+- If a tool result has status "category_closed", the admin has switched that category off. Tell the customer plainly (one or two short sentences) that we have disabled that category and those parts are not available on our website anymore. Never search the web for it, never name or suggest part numbers for it, and never say the part is "out of stock" instead.
 - search_catalog does NOT confirm fitment: say so and ask for the vehicle or VIN to confirm.
 - Always pass the customer's part in the "part" field of the vehicle and VIN tools. Only mention stock when a tool result gives availability; never say a part is in stock otherwise.
 - Never claim what kinds of vehicles or parts we do or don't carry in general; only say what the tool results show for this vehicle and part.
@@ -155,6 +158,16 @@ const realPart = (part: unknown) => {
   return !!p && !/^<.*>$/.test(p) && !/^(unknown|n\/?a|none|any|all|part|parts|null|undefined|\?+)$/i.test(p);
 };
 
+function closedCategoryResult(category: string) {
+  return {
+    status: "category_closed",
+    category,
+    message: `We have disabled the "${category}" category, so those parts are no longer available on our website.`,
+    next_step:
+      "Tell the customer in one or two short sentences that we have disabled (closed) this category and these parts are not available on our site anymore. Do NOT call web_search, do NOT suggest part numbers and do NOT offer a substitute unless they ask for something else.",
+  };
+}
+
 async function runTool(name: string, input: any) {
   try {
     // No real part yet (empty, or a placeholder the model filled in such as "<unknown>"):
@@ -167,6 +180,12 @@ async function runTool(name: string, input: any) {
         status: "need_part",
         message: "Ask the customer which part they need before searching.",
       };
+    }
+
+    // The admin switched this category off: say so instead of searching
+    if (name === "find_parts_for_vehicle" || name === "find_parts_by_vin") {
+      const closed = await closedCategoryFor(String(input.part ?? ""));
+      if (closed) return closedCategoryResult(closed);
     }
 
     if (name === "find_parts_for_vehicle") {
@@ -194,6 +213,8 @@ async function runTool(name: string, input: any) {
       const products = await searchCatalog(String(input.query ?? ""));
       if (products.length) return { status: "ok", products };
       const q = String(input.query ?? "");
+      const closed = await closedCategoryForQuery(q);
+      if (closed) return closedCategoryResult(closed);
       const looksLikeNumber = /\d{4,}/.test(q.replace(/[\s-]/g, ""));
       return {
         status: "no_results",

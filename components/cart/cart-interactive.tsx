@@ -14,6 +14,7 @@ type CartLine = {
   product_id: number;
   quantity: number;
   available?: number | null;
+  closedCategory?: string | null;
   product: {
     id: number;
     product_name: string;
@@ -146,6 +147,7 @@ export default function CartInteractive({
   );
 
   const stockProblem = lines.some((l) => l.available != null && l.quantity > l.available);
+  const closedProblem = lines.some((l) => !!l.closedCategory);
   const hasPendingChanges = Object.values(saveStates).some(
     (state) => state === "saving" || state === "idle",
   );
@@ -317,6 +319,12 @@ export default function CartInteractive({
                 <p className="mt-2 text-sm text-muted-foreground">
                   ${line.product.price.toFixed(2)} each
                 </p>
+                {line.closedCategory && (
+                  <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+                    We have closed the “{line.closedCategory}” category, so this part can’t be ordered anymore.
+                    Please remove it from your cart to continue.
+                  </p>
+                )}
                 {line.available != null && line.quantity > line.available && (
                   <p role="alert" className="mt-1 text-sm font-semibold text-red-700">
                     {line.available > 0
@@ -588,14 +596,16 @@ export default function CartInteractive({
               Object.entries(delivery.fields).map(([k, v]) => <input key={k} type="hidden" name={`u_${k}`} value={v} />)}
             <button
               type="submit"
-              disabled={hasPendingChanges || !uberReady || stockProblem || !fitConfirmed}
-              aria-disabled={hasPendingChanges || !uberReady || stockProblem || !fitConfirmed}
+              disabled={hasPendingChanges || !uberReady || stockProblem || closedProblem || !fitConfirmed}
+              aria-disabled={hasPendingChanges || !uberReady || stockProblem || closedProblem || !fitConfirmed}
               className="cm-button-primary mt-3.5 w-full gap-2 py-3 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Lock className="h-4 w-4" />
               {hasPendingChanges
                 ? "Saving cart…"
-                : !fitConfirmed
+                : closedProblem
+                  ? "Remove closed items to continue"
+                  : !fitConfirmed
                   ? "Confirm vehicle fit to checkout"
                   : "Secure Checkout"}
             </button>

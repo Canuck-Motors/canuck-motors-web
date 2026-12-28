@@ -8,6 +8,7 @@ import { imageUrl, isVideo } from "@/lib/product-images";
 import { withMaterial } from "@/lib/material";
 import CartInteractive from "@/components/cart/cart-interactive";
 import CartRefresh from "@/components/cart/CartRefresh";
+import { closedCartItems } from "@/lib/closed-cart";
 
 export const instant = false;
 
@@ -121,6 +122,10 @@ export default async function CartPage({ searchParams }: PageProps) {
     ])
   );
 
+  const closedBy = new Map(
+    (await closedCartItems(supabase, cart.id)).map((c) => [c.itemId, c.category] as const),
+  );
+
   const initialLines = (items ?? [])
     .map((item) => {
       const product = productMap.get(item.product_id);
@@ -138,6 +143,7 @@ export default async function CartPage({ searchParams }: PageProps) {
         product_id: item.product_id,
         quantity: item.quantity,
         available: availableBy.has(item.product_id) ? (availableBy.get(item.product_id) as number) : null,
+        closedCategory: closedBy.get(item.id) ?? null,
         product: {
           id: product.id,
           product_name: product.product_name,
@@ -154,6 +160,7 @@ export default async function CartPage({ searchParams }: PageProps) {
       product_id: number;
       quantity: number;
       available: number | null;
+      closedCategory: string | null;
       product: {
         id: number;
         product_name: string;

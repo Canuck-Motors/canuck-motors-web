@@ -50,7 +50,7 @@ export async function addToCart(productId: number): Promise<{ error?: string } |
 
   const { data: product, error: productError } = await supabase
     .from("products")
-    .select("id, inventory(quantity, reserved_quantity, is_active)")
+    .select("id, product_category_id, inventory(quantity, reserved_quantity, is_active)")
     .eq("id", productId)
     .eq("is_active", true)
     .eq("is_delete", false)
@@ -58,6 +58,18 @@ export async function addToCart(productId: number): Promise<{ error?: string } |
 
   if (productError || !product) {
     throw new Error("This product is unavailable.");
+  }
+
+  // The admin switched this category off
+  if (product.product_category_id) {
+    const { data: cat } = await supabase
+      .from("product_categories")
+      .select("is_active")
+      .eq("id", product.product_category_id)
+      .maybeSingle();
+    if (cat && cat.is_active === false) {
+      return { error: "We have closed this category, so this part can’t be ordered anymore." };
+    }
   }
 
   const inventory = Array.isArray(product.inventory)
