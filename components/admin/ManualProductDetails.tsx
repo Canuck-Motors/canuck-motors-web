@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
-import { parseDetails, type DetailPair, type PasteMode } from "@/lib/parse-product-pairs";
+import { parseAuto, parseDetails, type DetailPair, type PasteChoice, type PasteMode } from "@/lib/parse-product-pairs";
 import {
   Car,
   ChevronDown,
@@ -71,9 +71,11 @@ function Pairs({ title, group, hint }: { title: string; group: string; hint: str
   const sequence = useRef(0);
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
-  const [mode, setMode] = useState<PasteMode>("rows");
+  const [choice, setChoice] = useState<PasteChoice>("auto");
   const spec = group === "specs";
-  const parsed = parseDetails(raw, spec, mode);
+  const parsed =
+    choice === "auto" ? parseAuto(raw, spec) : { ...parseDetails(raw, spec, choice), mode: choice as PasteMode };
+  const mode: PasteMode = parsed.mode;
   const count = rows.length + parsed.rows.length;
   const errors = [...parsed.errors];
   if (count > 500) errors.unshift("Use up to 500 entries per section.");
@@ -116,7 +118,8 @@ function Pairs({ title, group, hint }: { title: string; group: string; hint: str
         <div className="mt-3 rounded-xl bg-secondary/40 p-3">
           <label className="block text-xs font-semibold">
             Paste format
-            <select className={field} value={mode} onChange={(e) => setMode(e.target.value as PasteMode)}>
+            <select className={field} value={choice} onChange={(e) => setChoice(e.target.value as PasteChoice)}>
+              <option value="auto">Detect automatically (recommended)</option>
               <option value="rows">Two columns or one pair per line</option>
               <option value="lines">
                 {spec ? "Name and value on alternating lines" : "Brand and number on alternating lines"}
@@ -125,7 +128,9 @@ function Pairs({ title, group, hint }: { title: string; group: string; hint: str
             </select>
           </label>
           <p className="mt-3 text-sm">
-            {mode === "rows"
+            {choice === "auto"
+              ? "Just paste it. Two columns from Excel, \"Name: value\" lines, or a name on one line and its value on the next all work."
+              : mode === "rows"
               ? "Paste two columns from Excel or Sheets, or separate each pair with a colon, pipe, equals sign or comma."
               : mode === "lines"
                 ? "Paste the first field on one line, then its value on the next. Repeat for each pair."
@@ -155,6 +160,11 @@ function Pairs({ title, group, hint }: { title: string; group: string; hint: str
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium" role="status">
               {parsed.rows.length} pasted rows · Included when you save
+              {choice === "auto" && parsed.rows.length > 0 && (
+                <span className="ml-2 text-xs font-normal text-zinc-500">
+                  (detected: {mode === "lines" ? "name and value on alternating lines" : "one pair per line"})
+                </span>
+              )}
             </p>
             <div className="flex gap-2">
               <button

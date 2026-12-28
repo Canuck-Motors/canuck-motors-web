@@ -1,5 +1,6 @@
 export type DetailPair = { name: string; value: string };
 export type PasteMode = "rows" | "lines" | "numbers";
+export type PasteChoice = PasteMode | "auto";
 
 function unquote(text: string) {
   return text.trim().replace(/^"(.*)"$/, "$1").replaceAll('""', '"').trim();
@@ -57,4 +58,13 @@ export function parseDetails(text: string, spec: boolean, mode: PasteMode) {
     }
   }
   return {rows,errors};
+}
+
+// "auto": try one pair per line / two columns first; if that fails, try name and value on alternating lines.
+export function parseAuto(text: string, spec: boolean): ReturnType<typeof parseDetails> & { mode: PasteMode } {
+  const rows = parseDetails(text, spec, "rows");
+  if (!rows.errors.length) return { ...rows, mode: "rows" };
+  const lines = parseDetails(text, spec, "lines");
+  if (!lines.errors.length && lines.rows.length) return { ...lines, mode: "lines" };
+  return { ...rows, mode: "rows" };
 }
