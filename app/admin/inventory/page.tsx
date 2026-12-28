@@ -1,3 +1,5 @@
+import ProductDeletion from "@/components/admin/ProductDeletion";
+import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -22,6 +24,29 @@ export default async function InventoryAdminPage({
 
   if (!role) {
     redirect("/");
+  }
+
+  if (filter === "deleted" && role === "admin") {
+    const deleted: {id:number; sku:string; product_name:string}[] = [];
+    for (let start=0; ; start+=1000) {
+      const {data,error} = await supabase.from("products").select("id, sku, product_name")
+        .eq("is_delete",true).order("updated_on",{ascending:false}).order("id").range(start,start+999);
+      if (error) throw new Error("Unable to load deleted products.");
+      deleted.push(...(data ?? []));
+      if (!data || data.length<1000) break;
+    }
+    return <main className="cm-container space-y-5 py-12">
+      <Link href="/admin/inventory" className="text-sm font-bold text-brand">Back to inventory</Link>
+      <h1 className="text-3xl font-black text-ink">Deleted products ({deleted.length})</h1>
+      <p className="text-sm text-muted-foreground">Restore a product to edit it or reuse its SKU. Restored products stay hidden until published.</p>
+      {!deleted.length && <p>No deleted products.</p>}
+      <ul className="divide-y rounded-2xl border bg-white">
+        {deleted.map(p => <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div><strong>{p.product_name}</strong><p className="text-sm">{p.sku}</p></div>
+          <ProductDeletion id={p.id} sku={p.sku} name={p.product_name} restore />
+        </li>)}
+      </ul>
+    </main>;
   }
 
   const { data: cats } = await supabase
@@ -84,11 +109,13 @@ export default async function InventoryAdminPage({
           </div>
           <p className="text-sm text-muted-foreground">
             Signed in as {role}
+            {role === "admin" && <Link href="/admin/inventory?filter=deleted" className="ml-4 font-bold text-brand hover:underline">Deleted products</Link>}
           </p>
         </div>
 
         <InventoryManager
           initial={rows}
+          canDelete={role === "admin"}
           categories={(cats ?? []).map((c) => ({ id: c.id, name: c.category_name }))}
           initialFilter={
             ["visible", "hidden", "noimage", "low", "out"].includes(String(filter)) ? (filter as "visible") : "all"

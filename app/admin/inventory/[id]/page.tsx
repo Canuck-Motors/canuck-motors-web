@@ -1,3 +1,4 @@
+import ProductDeletion from "@/components/admin/ProductDeletion";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -29,6 +30,7 @@ export default async function EditProductPage({
     .from("products")
     .select("id, product_name, sku, slug, description, price, is_active, product_images(id), inventory(quantity, reserved_quantity, low_stock_threshold)")
     .eq("id", productId)
+    .eq("is_delete", false)
     .maybeSingle();
   if (!p) notFound();
 
@@ -115,6 +117,11 @@ export default async function EditProductPage({
           </Link>
         </div>
       </form>
+      {role === "admin" && <section className="max-w-3xl rounded-2xl border border-red-100 bg-white p-5">
+        <h2 className="font-bold">Delete product</h2>
+        <p className="text-sm text-muted-foreground">Remove this listing while keeping its SKU, order history and product details.</p>
+        <ProductDeletion id={p.id} sku={p.sku} name={p.product_name} leaveEditor />
+      </section>}
 
       <section className="max-w-3xl rounded-[26px] border border-black/5 bg-white p-6 shadow-[0_16px_46px_rgba(0,0,0,0.06)]">
         <h2 className="text-lg font-black text-ink">Stock</h2>
