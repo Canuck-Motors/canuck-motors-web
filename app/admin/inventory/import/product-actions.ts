@@ -3,7 +3,7 @@
 import { parseDetails } from "@/lib/parse-product-pairs";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { parseProductFile, type ProductImportRow } from "@/lib/inventory-import";
+import { parseProductFile, parseVehicleFile, type ProductImportRow, type VehicleFileRow } from "@/lib/inventory-import";
 
 export type ImportResult = {
   row: number;
@@ -179,4 +179,48 @@ export async function findManualVehicles(query: string): Promise<ManualVehicle[]
   const { data, error } = await supabase.rpc("admin_find_fitments", { p_query: query.trim() });
   if (error) throw new Error("Vehicle search failed.");
   return data ?? [];
+}
+
+export type VehicleFilePreview = {
+  ok: boolean;
+  error?: string;
+  fileName?: string;
+  rows?: VehicleFileRow[];
+  problems?: string[];
+};
+
+// Reads an Excel/CSV list of vehicles that fit a product. Nothing is saved here; the rows ride along with the product form.
+export async function previewVehicleFile(formData: FormData): Promise<VehicleFilePreview> {
+  try {
+    await requireStaff();
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a file first." };
+    if (file.size > 5 * 1024 * 1024) return { ok: false, error: "File is too large (5 MB max)." };
+    const all = parseVehicleFile(file.name, await file.arrayBuffer());
+    const maxYear = new Date().getFullYear() + 2;
+    const FUELS = ["GAS", "DIESEL", "ELECTRIC", "HYBRID", "ALL"];
+    const problems: string[] = [];
+    const rows: VehicleFileRow[] = [];
+    for (const r of all) {
+      const y = Number(r.year);
+      const ey = r.endYear ? Number(r.endYear) : null;
+      const bad =
+        !Number.isInteger(y) || y < 1886 || y > maxYear
+          ? "Year must be a number like 2020"
+          : ey !== null && (!Number.isInteger(ey) || ey < y || ey > maxYear)
+            ? "Through year must be a year after Year"
+            : !r.make || !r.model || !r.engine || !r.trim
+              ? "Make, Model, Engine and Trim are required"
+              : r.fuel && !FUELS.includes(r.fuel)
+                ? "Fuel must be GAS, DIESEL, ELECTRIC, HYBRID or ALL (or empty)"
+                : null;
+      if (bad) problems.push(`Row ${r.row_number}: ${bad}`);
+      else rows.push(r);
+    }
+    if (rows.length > 500) return { ok: false, error: "Use up to 500 vehicles per file." };
+    if (!rows.length) return { ok: false, error: problems[0] || "No vehicles found in the file.", problems };
+    return { ok: true, fileName: file.name, rows, problems };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not read the file." };
+  }
 }

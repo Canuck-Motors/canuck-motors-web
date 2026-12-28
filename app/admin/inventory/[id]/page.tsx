@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AdminNav } from "@/components/AdminNav";
-import { saveProductEdit, setLowStockLevel } from "@/app/admin/actions";
+import EditProductForm from "@/components/admin/EditProductForm";
 
 export const instant = false;
 
@@ -80,43 +80,16 @@ export default async function EditProductPage({
         </div>
       </div>
 
-      <form
-        action={saveProductEdit.bind(null, p.id)}
-        className="max-w-3xl space-y-5 rounded-[26px] border border-black/5 bg-white p-6 shadow-[0_16px_46px_rgba(0,0,0,0.06)]"
-      >
-        <label className="block text-sm font-semibold text-ink">
-          Name
-          <input name="name" required defaultValue={p.product_name ?? ""} className={field} />
-        </label>
-        <label className="block text-sm font-semibold text-ink">
-          Price (CAD)
-          <input
-            name="price"
-            type="number"
-            step="0.01"
-            min={0}
-            required
-            defaultValue={Number(p.price ?? 0)}
-            className={`${field} max-w-48`}
-          />
-        </label>
-        <label className="block text-sm font-semibold text-ink">
-          Description
-          <textarea name="description" rows={10} defaultValue={p.description ?? ""} className={field} />
-        </label>
-        <label className="flex items-center gap-3 text-sm font-semibold text-ink">
-          <input type="checkbox" name="hidden" defaultChecked={!p.is_active} className="h-5 w-5 accent-[var(--brand,#d62828)]" />
-          Hide this product on the website
-        </label>
-        <div className="flex gap-3">
-          <button className="rounded-full bg-brand px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-dark">
-            Save changes
-          </button>
-          <Link href="/admin/inventory" className="rounded-full border px-6 py-2.5 text-sm font-semibold">
-            Cancel
-          </Link>
-        </div>
-      </form>
+      <EditProductForm
+        productId={p.id}
+        name={p.product_name ?? ""}
+        price={Number(p.price ?? 0)}
+        description={p.description ?? ""}
+        hidden={!p.is_active}
+        quantity={Number(inv?.quantity ?? 0)}
+        reserved={Number(inv?.reserved_quantity ?? 0)}
+        threshold={Number(inv?.low_stock_threshold ?? 5)}
+      />
       {role === "admin" && <section className="max-w-3xl rounded-2xl border border-red-100 bg-white p-5">
         <h2 className="font-bold">Delete product</h2>
         <p className="text-sm text-muted-foreground">Remove this listing while keeping its SKU, order history and product details.</p>
@@ -124,37 +97,7 @@ export default async function EditProductPage({
       </section>}
 
       <section className="max-w-3xl rounded-[26px] border border-black/5 bg-white p-6 shadow-[0_16px_46px_rgba(0,0,0,0.06)]">
-        <h2 className="text-lg font-black text-ink">Stock</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {inv?.quantity ?? 0} on hand, {inv?.reserved_quantity ?? 0} reserved. Change the stock from the inventory list.
-        </p>
-        <form
-          action={async (fd) => {
-            "use server";
-            await setLowStockLevel(p.id, Number(fd.get("threshold")));
-          }}
-          className="mt-4 flex flex-wrap items-end gap-3"
-        >
-          <label className="text-sm font-semibold text-ink">
-            Low-stock level
-            <input
-              name="threshold"
-              type="number"
-              min={0}
-              required
-              defaultValue={inv?.low_stock_threshold ?? 5}
-              className="mt-1 block w-32 rounded-lg border border-black/10 px-3 py-2 font-normal"
-            />
-          </label>
-          <button className="rounded-full bg-ink px-5 py-2 text-sm font-bold text-white hover:bg-brand">
-            Save level
-          </button>
-          <span className="text-xs text-muted-foreground">Flagged as low when available stock is at or below this.</span>
-        </form>
-
-        <h3 className="mt-8 text-sm font-bold uppercase tracking-[0.14em] text-muted-foreground">
-          Stock history
-        </h3>
+        <h2 className="text-lg font-black text-ink">Stock history</h2>
         {log.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">No changes recorded yet.</p>
         ) : (

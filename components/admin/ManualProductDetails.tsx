@@ -6,6 +6,8 @@ import { parseDetails, type DetailPair, type PasteMode } from "@/lib/parse-produ
 import {
   Car,
   ChevronDown,
+  Download,
+  FileSpreadsheet,
   ClipboardPaste,
   Hash,
   Link2,
@@ -16,7 +18,12 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { findManualVehicles, type ManualVehicle } from "@/app/admin/inventory/import/product-actions";
+import {
+  findManualVehicles,
+  previewVehicleFile,
+  type ManualVehicle,
+} from "@/app/admin/inventory/import/product-actions";
+import type { VehicleFileRow } from "@/lib/inventory-import";
 
 const field =
   "mt-1 w-full min-w-0 rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm font-normal text-ink";
@@ -317,6 +324,34 @@ function Vehicles() {
   const [results, setResults] = useState<ManualVehicle[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [uploaded, setUploaded] = useState<VehicleFileRow[]>([]);
+  const [fileInfo, setFileInfo] = useState<{ ok: boolean; text: string; problems: string[] } | null>(null);
+  const [fileBusy, setFileBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  async function uploadFile(file: File) {
+    setFileBusy(true);
+    setFileInfo(null);
+    try {
+      const fd = new FormData();
+      fd.set("file", file);
+      const r = await previewVehicleFile(fd);
+      if (!r.ok) {
+        setFileInfo({ ok: false, text: r.error || "Could not read the file.", problems: r.problems ?? [] });
+        return;
+      }
+      setUploaded(r.rows ?? []);
+      setFileInfo({
+        ok: true,
+        text: `${r.rows?.length ?? 0} vehicles from ${r.fileName} will be added when you save the product.`,
+        problems: r.problems ?? [],
+      });
+    } catch {
+      setFileInfo({ ok: false, text: "The upload failed. Check the file and try again.", problems: [] });
+    } finally {
+      setFileBusy(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
   const select = (vehicle: ManualVehicle) => {
     setSelected((old) =>
       old.length >= 500 || old.some((v) => v.id === vehicle.id) ? old : [...old, vehicle],
@@ -344,9 +379,88 @@ function Vehicles() {
     }
   }
   return (
-    <Section icon={Car} title="Vehicle compatibility" count={selected.length + manual.length}>
-      <p className="my-2 text-xs text-muted-foreground">
-        Search the vehicle catalog by year, make, model, engine or trim. You can select multiple vehicles.
+    <Section icon={Car} title="Vehicle compatibility" count={selected.length + manual.length + uploaded.length}>
+      <div className="mt-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4">
+        <p className="flex items-center gap-2 text-sm font-bold">
+          <FileSpreadsheet size={18} className="text-brand" />
+          Have many vehicles? Upload an Excel or CSV file
+        </p>
+        <p className="mt-1 text-xs text-zinc-600">
+          Columns: Year, Make, Model, Engine, Trim (required). Through year, Fuel, Body type and Note are
+          optional. Up to 500 vehicles.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+            disabled={fileBusy}
+            aria-label="Upload vehicle list"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void uploadFile(f);
+            }}
+            className="block min-w-0 text-sm file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-zinc-200 file:bg-white file:px-3 file:py-2 file:font-semibold"
+          />
+          <button
+            type="button"
+            className={add}
+            onClick={() => {
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(
+                new Blob(
+                  [
+                    "Year,Through year,Make,Model,Engine,Trim,Fuel,Body type,Note\n2020,2022,Ford,F-150,2.7L | V6,XLT,GAS,Crew cab,\n",
+                  ],
+                  { type: "text/csv" },
+                ),
+              );
+              a.download = "vehicle-compatibility-template.csv";
+              a.click();
+              URL.revokeObjectURL(a.href);
+            }}
+          >
+            <Download size={16} />
+            Download template
+          </button>
+        </div>
+        {fileBusy && <p className="mt-2 text-xs text-zinc-600">Reading file…</p>}
+        {fileInfo && (
+          <div role="status" className="mt-2 text-sm">
+            <p className={fileInfo.ok ? "font-semibold text-emerald-700" : "font-semibold text-red-700"}>
+              {fileInfo.text}
+            </p>
+            {fileInfo.problems.length > 0 && (
+              <p className="mt-1 text-xs text-amber-800">
+                {fileInfo.problems.length} row{fileInfo.problems.length === 1 ? "" : "s"} skipped.{" "}
+                {fileInfo.problems.slice(0, 3).join(" · ")}
+                {fileInfo.problems.length > 3 && " …"}
+              </p>
+            )}
+            {uploaded.length > 0 && (
+              <button type="button" className={add} onClick={() => { setUploaded([]); setFileInfo(null); }}>
+                <X size={16} />
+                Remove uploaded vehicles
+              </button>
+            )}
+          </div>
+        )}
+        {uploaded.map((v) => (
+          <span key={v.row_number} hidden>
+            <input type="hidden" name="newYear" value={v.year} />
+            <input type="hidden" name="newEndYear" value={v.endYear} />
+            <input type="hidden" name="newMake" value={v.make} />
+            <input type="hidden" name="newModel" value={v.model} />
+            <input type="hidden" name="newEngine" value={v.engine} />
+            <input type="hidden" name="newFuel" value={v.fuel} />
+            <input type="hidden" name="newTrim" value={v.trim} />
+            <input type="hidden" name="newBody" value={v.body} />
+            <input type="hidden" name="newNote" value={v.note} />
+          </span>
+        ))}
+      </div>
+      <p className="mb-2 mt-4 text-xs text-muted-foreground">
+        Or search the vehicle catalog by year, make, model, engine or trim and select the ones that fit.
       </p>
       <div className="flex items-center gap-2">
         <input
