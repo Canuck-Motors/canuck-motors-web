@@ -24,6 +24,7 @@ import {
   type ManualVehicle,
 } from "@/app/admin/inventory/import/product-actions";
 import type { VehicleFileRow } from "@/lib/inventory-import";
+import { parseVehiclePaste } from "@/lib/vehicle-paste";
 
 const field =
   "mt-1 w-full min-w-0 rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm font-normal text-ink";
@@ -344,6 +345,17 @@ function Vehicles() {
   const [fileInfo, setFileInfo] = useState<{ ok: boolean; text: string; problems: string[] } | null>(null);
   const [fileBusy, setFileBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [pasteText, setPasteText] = useState("");
+  const pasted = parseVehiclePaste(pasteText);
+  const vkey = (v: VehicleFileRow) => [v.year, v.endYear, v.make, v.model, v.engine, v.trim].join("|").toLowerCase();
+  function addPasted() {
+    setUploaded((old) => {
+      const seen = new Set(old.map(vkey));
+      const fresh = pasted.rows.filter((r) => !seen.has(vkey(r)) && seen.add(vkey(r)));
+      return [...old, ...fresh].slice(0, 500);
+    });
+    setPasteText("");
+  }
   async function uploadFile(file: File) {
     setFileBusy(true);
     setFileInfo(null);
@@ -461,8 +473,102 @@ function Vehicles() {
             )}
           </div>
         )}
-        {uploaded.map((v) => (
-          <span key={v.row_number} hidden>
+        <div className="mt-4 border-t border-zinc-200 pt-4">
+          <p className="flex items-center gap-2 text-sm font-bold">
+            <ClipboardPaste size={18} className="text-brand" />
+            Or paste a table from Excel (any number of rows)
+          </p>
+          <p className="mt-1 text-xs text-zinc-600">
+            Copy the cells from Excel or Google Sheets and paste them here. The columns are found
+            automatically from the header names (Year, Brand/Make, Model, Engine, Fuel type, Trim, Body type,
+            Comment). With no header, use that order.
+          </p>
+          <textarea
+            value={pasteText}
+            onChange={(e) => setPasteText(e.target.value)}
+            rows={5}
+            spellCheck={false}
+            aria-label="Paste vehicle table"
+            placeholder={"Year\tBrand\tModel\tEngine\tFuel type\tTrim\tBody type\tComment\n2008\tChrysler\tTown & Country\t3.3L V6\tGAS\tLX\tAllTypes\tIncludes gasket"}
+            className={field + " font-mono"}
+          />
+          {pasteText.trim() && (
+            <div className="mt-2" role="status">
+              <p className="text-sm font-semibold">
+                {pasted.rows.length} vehicle{pasted.rows.length === 1 ? "" : "s"} recognised
+                {pasted.problems.length > 0 && (
+                  <span className="text-amber-800"> · {pasted.problems.length} need a fix</span>
+                )}
+              </p>
+              {pasted.rows.length > 0 && (
+                <div className="mt-2 max-h-56 overflow-auto rounded-lg border border-black/10 bg-white">
+                  <table className="w-full min-w-[640px] text-left text-xs">
+                    <thead className="sticky top-0 bg-zinc-100">
+                      <tr>
+                        {["Year", "Make", "Model", "Engine", "Fuel", "Trim", "Body", "Note"].map((h) => (
+                          <th key={h} className="p-2">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pasted.rows.map((r) => (
+                        <tr key={r.row_number} className="border-t border-black/5">
+                          <td className="p-2">{r.year}{r.endYear ? "–" + r.endYear : ""}</td>
+                          <td className="p-2">{r.make}</td>
+                          <td className="p-2">{r.model}</td>
+                          <td className="p-2">{r.engine}</td>
+                          <td className="p-2">{r.fuel || "—"}</td>
+                          <td className="p-2">{r.trim}</td>
+                          <td className="p-2">{r.body || "—"}</td>
+                          <td className="p-2">{r.note || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {pasted.problems.length > 0 && (
+                <p className="mt-1 text-xs text-red-700">
+                  {pasted.problems.slice(0, 3).join(" · ")}
+                  {pasted.problems.length > 3 && " …"}
+                </p>
+              )}
+              <div className="mt-2 flex gap-2">
+                <button type="button" className={add + " bg-brand-tint"} disabled={!pasted.rows.length} onClick={addPasted}>
+                  <Plus size={16} />
+                  Add {pasted.rows.length} vehicle{pasted.rows.length === 1 ? "" : "s"}
+                </button>
+                <button type="button" className={add} onClick={() => setPasteText("")}>
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+        {uploaded.length > 0 && (
+          <div className="mt-4 border-t border-zinc-200 pt-3">
+            <p className="text-sm font-bold">{uploaded.length} vehicles will be added when you save</p>
+            <div className="mt-2 max-h-48 overflow-auto rounded-lg border border-black/10 bg-white">
+              {uploaded.map((v, i) => (
+                <div key={vkey(v) + i} className="flex items-center justify-between gap-2 border-b border-black/5 px-3 py-1.5 text-xs">
+                  <span>
+                    {v.year}{v.endYear ? "–" + v.endYear : ""} {v.make} {v.model} · {v.engine} · {v.trim}
+                  </span>
+                  <button
+                    type="button"
+                    className="rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-brand"
+                    aria-label={"Remove " + v.make + " " + v.model}
+                    onClick={() => setUploaded(uploaded.filter((_, j) => j !== i))}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {uploaded.map((v, i) => (
+          <span key={vkey(v) + i} hidden>
             <input type="hidden" name="newYear" value={v.year} />
             <input type="hidden" name="newEndYear" value={v.endYear} />
             <input type="hidden" name="newMake" value={v.make} />
