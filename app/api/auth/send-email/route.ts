@@ -17,7 +17,6 @@ type HookBody = {
     token_hash_new?: string;
     redirect_to: string;
     email_action_type: string;
-    site_url: string;
   };
 };
 
@@ -42,7 +41,14 @@ function verify(req: Request, body: string): boolean {
 }
 
 function linkFor(d: HookBody["email_data"], tokenHash: string): string {
-  const origin = new URL(d.site_url).origin;
+  // Supabase can supply the Auth API host as site_url. Only the storefront
+  // serves /auth/confirm. Never let a payload redirect choose the token host.
+  const site = new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || "");
+  if (site.hostname.endsWith(".supabase.co") ||
+      (site.protocol !== "https:" && site.hostname !== "localhost")) {
+    throw new Error("Invalid storefront URL for authentication emails");
+  }
+  const origin = site.origin;
   let next = "/";
   try {
     const r = new URL(d.redirect_to);
@@ -71,7 +77,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
   const { user, email_data: d } = payload;
-  if (!user?.email || !d?.email_action_type || !URL.canParse(d.site_url) ||
+  if (!user?.email || !d?.email_action_type ||
       (d.email_action_type === "reauthentication" ? !d.token : !d.token_hash)) {
     return NextResponse.json({ error: "Invalid email payload" }, { status: 400 });
   }
