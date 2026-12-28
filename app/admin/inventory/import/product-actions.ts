@@ -1,5 +1,6 @@
 "use server";
 
+import { parseDetails } from "@/lib/parse-product-pairs";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { parseProductFile, type ProductImportRow } from "@/lib/inventory-import";
@@ -121,10 +122,20 @@ export async function addSingleProduct(formData: FormData): Promise<{
     const values = (key: string) => formData.getAll(key).map(v => String(v).trim());
     const pairs = (group: string) => {
       const names = values(group + "Name");
-      return values(group + "Value").map((value, i) => ({ name: names[i] || "", value }));
+      const manual = values(group + "Value").map((value, i) => ({ name: names[i] || "", value }));
+      const mode = formData.get(group + "Mode");
+      const parsed = parseDetails(String(formData.get(group + "Paste") || ""), group === "specs",
+        mode === "lines" || (group !== "specs" && mode === "numbers") ? mode : "rows");
+      if (parsed.errors.length) throw new Error("Check pasted rows. " + parsed.errors[0]);
+      return [...manual, ...parsed.rows];
     };
     const bodies = values("vehicleBody");
     const notes = values("vehicleNote");
+    const newFields = ["year","endYear","make","model","engine","fuel","trim","body","note"];
+    const columns = newFields.map(key => values("new"+key[0].toUpperCase()+key.slice(1)));
+    const manualVehicles = columns[0].map((_,i) => Object.fromEntries(
+      newFields.map((key,j) => [key,columns[j][i] || ""])
+    ));
     const vehicles = values("vehicleId").map((id, i) => ({ id, body: bodies[i], note: notes[i] }));
     const { data, error } = await supabase.rpc("admin_create_manual_product", {
       p_row: row,
@@ -133,7 +144,7 @@ export async function addSingleProduct(formData: FormData): Promise<{
         specs: pairs("specs"),
         oe: pairs("oe"),
         other: pairs("other"),
-        vehicles,
+        vehicles: [...vehicles, ...manualVehicles],
       },
     });
     if (error) throw new Error(error.message);

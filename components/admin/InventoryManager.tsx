@@ -1,5 +1,6 @@
 "use client";
 
+import ProductDeletion from "@/components/admin/ProductDeletion";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -38,10 +39,12 @@ export default function InventoryManager({
   initial,
   categories,
   initialFilter = "all",
+  canDelete = false,
 }: {
   initial: InventoryRow[];
   categories: { id: number; name: string }[];
   initialFilter?: Filter;
+  canDelete?: boolean;
 }) {
   const [rows, setRows] = useState(initial);
   useEffect(() => setRows(initial), [initial]);
@@ -404,6 +407,11 @@ export default function InventoryManager({
                       >
                         <Pencil className="h-3.5 w-3.5" /> Edit
                       </Link>
+                      {canDelete && <ProductDeletion id={r.id} name={r.name} sku={r.sku} onDone={() => {
+                        setRows(current => current.filter(item => item.id !== r.id));
+                        setSelected(current => { const next = new Set(current); next.delete(r.id); return next; });
+                        setMsg("Product deleted. Restore it from Deleted products.");
+                      }} />}
                     </td>
                   </tr>
                 );
