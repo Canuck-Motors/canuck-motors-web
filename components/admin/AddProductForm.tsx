@@ -13,12 +13,21 @@ export default function AddProductForm({ categories }: { categories: string[] })
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [publish, setPublish] = useState(false);
+  const [withCategory, setWithCategory] = useState(true);
   const [photoCount, setPhotoCount] = useState(0);
   const [summary, setSummary] = useState({ sku: "", name: "", price: "", quantity: "0", category: "" });
   const input =
     "mt-1.5 w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm font-normal text-ink placeholder:text-zinc-400 focus:border-brand";
   const label = "min-w-0 text-sm font-semibold text-zinc-800";
   const card = "min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6";
+  // "Engine Water Pump - 000": category in front of the name (not repeated if the name already starts with it)
+  const withCat = (name: string, cat: string) => {
+    const n = name.trim();
+    const c = cat.trim();
+    if (!withCategory || !n || !c || n.toLowerCase().startsWith(c.toLowerCase())) return n;
+    return c + " - " + n;
+  };
+  const finalName = withCat(summary.name, summary.category);
   const status = publish ? "Public" : "Hidden";
   const Visibility = publish ? Eye : EyeOff;
   return (
@@ -45,6 +54,7 @@ export default function AddProductForm({ categories }: { categories: string[] })
           return;
         }
         const fd = new FormData(event.currentTarget);
+        fd.set("name", withCat(String(fd.get("name") || ""), String(fd.get("category") || "")));
         start(async () => {
           setMsg(null);
           // Upload photos separately. Do not send image bytes with the server action.
@@ -105,6 +115,24 @@ export default function AddProductForm({ categories }: { categories: string[] })
                 placeholder="e.g. Ceramic front brake pads"
                 className={input}
               />
+              <span className="mt-2 flex items-start gap-2 text-xs font-normal text-zinc-600">
+                <input
+                  type="checkbox"
+                  checked={withCategory}
+                  onChange={(e) => setWithCategory(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-brand"
+                />
+                <span>
+                  Put the category in front of the name
+                  {finalName && finalName !== summary.name.trim() ? (
+                    <>
+                      : <strong className="text-ink">{finalName}</strong>
+                    </>
+                  ) : (
+                    " (e.g. Engine Water Pump - 000)"
+                  )}
+                </span>
+              </span>
             </label>
             <label className={label}>
               Part number (SKU) <span className="text-brand">*</span>
@@ -180,7 +208,7 @@ export default function AddProductForm({ categories }: { categories: string[] })
             <Package size={20} />
           </span>
           <div className="min-w-0 break-words">
-            <p className="text-sm font-bold">{summary.name.trim() || "New product"}</p>
+            <p className="text-sm font-bold">{finalName || "New product"}</p>
             <p className="mt-0.5 text-xs text-zinc-600">{summary.sku.trim() || "No SKU yet"}</p>
           </div>
         </div>
