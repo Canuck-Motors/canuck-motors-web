@@ -14,7 +14,6 @@ type Sel = { year: string; make: string; model: string; engine: string; trim: st
 
 type Props = {
   initial: Sel; // year/make/model are ids, engine is the group's slug, trim is the trim slug
-  chips: string[];
   count: number;
 };
 
@@ -49,11 +48,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 // "2017 Honda Civic 2L | L4 | 1996cc  3 compatible parts" as a drop-down that lets the
 // customer change the year, make, model, engine or trim without going back to the home page.
-export default function VehicleSwitcher({ initial, chips, count }: Props) {
+export default function VehicleSwitcher({ initial, count }: Props) {
   const supabase = useRef(createClient()).current;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [years, setYears] = useState<Year[]>([]);
@@ -129,10 +127,10 @@ export default function VehicleSwitcher({ initial, chips, count }: Props) {
     }
   }
 
-  // First open: load the lists for the vehicle on screen
+  // Load the lists for the vehicle on screen
   const loadedOnce = useRef(false);
   useEffect(() => {
-    if (!open || loadedOnce.current) return;
+    if (loadedOnce.current) return;
     loadedOnce.current = true;
     (async () => {
       setBusy(true);
@@ -141,7 +139,7 @@ export default function VehicleSwitcher({ initial, chips, count }: Props) {
       await cascade({ ...initial }, "year");
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, []);
 
   const go = () => {
     const parts: string[] = [];
@@ -155,81 +153,66 @@ export default function VehicleSwitcher({ initial, chips, count }: Props) {
     if (!parts.length) return;
     startTransition(() => {
       router.push(`/products/${parts.join("/")}`);
-      setOpen(false);
     });
   };
 
   return (
-    <div className="mt-6">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="group inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-left transition hover:border-white/40 hover:bg-white/15"
-      >
-        <span className="flex flex-wrap gap-2">
-          {chips.map((c) => (
-            <span key={c} className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-white/90">
-              {c}
-            </span>
-          ))}
-        </span>
+    <div className="mt-8 overflow-hidden rounded-[26px] border border-white/20 bg-black/40 shadow-[0_24px_60px_rgba(0,0,0,0.35)] backdrop-blur-[6px]">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[linear-gradient(90deg,#0d0d0d,#181818)] px-5 py-4 text-white md:px-7">
+        <div>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-brand">Vehicle Finder</p>
+          <p className="mt-1 text-lg font-black tracking-[-0.02em]">Change your vehicle</p>
+        </div>
         <span className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-black text-white">
           {count} compatible {count === 1 ? "part" : "parts"}
         </span>
-        <span className="flex items-center gap-1 pl-1 text-xs font-bold text-white/80">
-          Change vehicle
-          <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
-        </span>
-      </button>
+      </div>
 
-      {open && (
-        <div className="mt-3 max-w-4xl rounded-2xl border border-white/15 bg-white/5 p-4 backdrop-blur">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <Field label="Year">
-              <select className={select} value={sel.year} disabled={busy} onChange={(e) => cascade({ ...sel, year: e.target.value }, "year")}>
-                <option value="">Select year</option>
-                {years.map((y) => <option key={y.id} value={y.id}>{y.year}</option>)}
-              </select>
-            </Field>
-            <Field label="Make">
-              <select className={select} value={sel.make} disabled={busy || !sel.year} onChange={(e) => cascade({ ...sel, make: e.target.value, model: "", engine: "", trim: "" }, "make")}>
-                <option value="">Select make</option>
-                {makes.map((m) => <option key={m.id} value={m.id}>{m.manufacturer_name}</option>)}
-              </select>
-            </Field>
-            <Field label="Model">
-              <select className={select} value={sel.model} disabled={busy || !sel.make} onChange={(e) => cascade({ ...sel, model: e.target.value, engine: "", trim: "" }, "model")}>
-                <option value="">Select model</option>
-                {models.map((m) => <option key={m.id} value={m.id}>{m.model_name}</option>)}
-              </select>
-            </Field>
-            <Field label="Engine">
-              <select className={select} value={sel.engine} disabled={busy || !sel.model} onChange={(e) => cascade({ ...sel, engine: e.target.value, trim: "" }, "engine")}>
-                <option value="">Select engine</option>
-                {engines.map((en) => <option key={en.key} value={en.slug}>{en.label}</option>)}
-              </select>
-            </Field>
-            <Field label="Trim">
-              <select className={select} value={sel.trim} disabled={busy || !sel.engine} onChange={(e) => setSel({ ...sel, trim: e.target.value })}>
-                <option value="">All trims</option>
-                {trims.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
-              </select>
-            </Field>
-          </div>
-          <div className="mt-4 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={go}
-              disabled={busy || pending || !sel.year}
-              className="rounded-full bg-brand px-6 py-2.5 text-sm font-black text-white transition hover:bg-brand/90 disabled:opacity-50"
-            >
-              {pending ? "Loading…" : "Show parts"}
-            </button>
-            {busy && <span className="text-xs font-semibold text-white/60">Loading options…</span>}
-          </div>
+      <div className="p-5 md:p-7">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <Field label="Year">
+            <select className={select} value={sel.year} disabled={busy} onChange={(e) => cascade({ ...sel, year: e.target.value }, "year")}>
+              <option value="">Select year</option>
+              {years.map((y) => <option key={y.id} value={y.id}>{y.year}</option>)}
+            </select>
+          </Field>
+          <Field label="Make">
+            <select className={select} value={sel.make} disabled={busy || !sel.year} onChange={(e) => cascade({ ...sel, make: e.target.value, model: "", engine: "", trim: "" }, "make")}>
+              <option value="">Select make</option>
+              {makes.map((m) => <option key={m.id} value={m.id}>{m.manufacturer_name}</option>)}
+            </select>
+          </Field>
+          <Field label="Model">
+            <select className={select} value={sel.model} disabled={busy || !sel.make} onChange={(e) => cascade({ ...sel, model: e.target.value, engine: "", trim: "" }, "model")}>
+              <option value="">Select model</option>
+              {models.map((m) => <option key={m.id} value={m.id}>{m.model_name}</option>)}
+            </select>
+          </Field>
+          <Field label="Engine">
+            <select className={select} value={sel.engine} disabled={busy || !sel.model} onChange={(e) => cascade({ ...sel, engine: e.target.value, trim: "" }, "engine")}>
+              <option value="">Select engine</option>
+              {engines.map((en) => <option key={en.key} value={en.slug}>{en.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Trim">
+            <select className={select} value={sel.trim} disabled={busy || !sel.engine} onChange={(e) => setSel({ ...sel, trim: e.target.value })}>
+              <option value="">All trims</option>
+              {trims.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
+            </select>
+          </Field>
         </div>
-      )}
+        <div className="mt-4 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={go}
+            disabled={busy || pending || !sel.year}
+            className="rounded-full bg-brand px-8 py-3 text-sm font-black text-white shadow-lg transition hover:bg-brand/90 disabled:opacity-50"
+          >
+            {pending ? "Searching..." : "Search Parts"}
+          </button>
+          {busy && <span className="text-xs font-semibold text-white/60">Loading options…</span>}
+        </div>
+      </div>
     </div>
   );
 }
