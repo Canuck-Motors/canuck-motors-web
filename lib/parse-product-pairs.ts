@@ -27,8 +27,16 @@ function columns(line: string): string[] {
   return quoted ? [] : [...cells, line.slice(start)];
 }
 
-// A line like "Package Weight: 1.8 lb (0.80 kg)" (clear separator with text on both sides), or a tab-separated pair.
-const PAIR_LINE = /^[^:=|\t]{1,120}?\s*[:=|]\s*\S|^[^\t]+\t+\S/;
+// A line like "Package Weight: 1.8 lb (0.80 kg)", "Package Weight = 1.8 lb", "Package Weight - 1.8 lb" or a tab pair.
+// The text before the separator must contain a letter, so a value such as "2.11 - 2.50" or "12:30" is not a pair.
+const SEP = /\t+|\s*[:=|]\s*|\s+[–—-]\s+/;
+function isPairLine(line: string) {
+  const m = line.match(SEP);
+  if (!m || m.index === undefined) return false;
+  const left = line.slice(0, m.index);
+  const right = line.slice(m.index + m[0].length);
+  return /[A-Za-z]/.test(left) && right.trim().length > 0;
+}
 
 // Mixed paste: "Name: value" lines and "Name" / "value" line pairs in any order.
 function parseMixed(lines: { line: string; n: number }[], spec: boolean) {
@@ -36,7 +44,7 @@ function parseMixed(lines: { line: string; n: number }[], spec: boolean) {
   const errors: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const { line, n } = lines[i];
-    if (PAIR_LINE.test(line)) {
+    if (isPairLine(line)) {
       const cells = columns(line).map(unquote);
       const [name = "", value = ""] = cells;
       if (cells.length !== 2 || !value || (spec && !name)) errors.push("Line " + n + " needs a name and value.");
@@ -44,7 +52,7 @@ function parseMixed(lines: { line: string; n: number }[], spec: boolean) {
       continue;
     }
     const next = lines[i + 1];
-    if (!next || PAIR_LINE.test(next.line)) {
+    if (!next || isPairLine(next.line)) {
       errors.push("Line " + n + " needs a name and value.");
       continue;
     }
