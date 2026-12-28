@@ -1,7 +1,7 @@
 import { privateLink } from "@/lib/auth-link";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
-import { sendAppEmail } from "@/lib/email";
+import { after, NextResponse } from "next/server";
+import { isEmailConfigured, sendAppEmail } from "@/lib/email";
 import { brandedEmail } from "@/lib/email-template";
 
 // Supabase "Send Email" auth hook. Supabase calls this URL instead of sending the sign-up,
@@ -138,29 +138,68 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: { http_code: 400, message: `Unsupported email type: ${d.email_action_type}` } }, { status: 400 });
   }
 
+  function deliver(m: Mail) {
+    return sendAppEmail({
+      department: "orders",
+      authentication: true,
+      to: m.to,
+      subject: m.subject,
+      text: [m.text, m.button ? m.button.url : `Code: ${m.code}`, "If you didn't request this, you can ignore this email.", "Canuck Motors"].join("\n\n"),
+      html: brandedEmail({
+        preheader: m.pre,
+        title: m.title,
+        blocks: [
+          { type: "text", text: m.text },
+          ...(m.button ? [{ type: "button" as const, label: m.button.label, url: m.button.url }] : []),
+          ...(m.code ? [{ type: "box" as const, title: "Code", lines: [m.code] }] : []),
+          { type: "note", text: "If you didn't request this, you can safely ignore this email." },
+        ],
+      }),
+    });
+  }
+
+  const failure = () => NextResponse.json(
+    { error: { http_code: 500, message: "Could not send the email" } },
+    { status: 500 },
+  );
+  if (!isEmailConfigured("orders")) {
+    console.error("[auth email] SMTP is not configured");
+    return failure();
+  }
+
+  // Supabase gives the hook five seconds. Validate and build the private
+  // signup link first, then let the SMTP handshake finish after responding.
+  if (d.email_action_type === "signup") {
+    after(async () => {
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          await deliver(mails[0]);
+          console.info("[auth email] Signup email accepted by SMTP");
+          return;
+        } catch (error) {
+          const { code, responseCode, command } = (error ?? {}) as {
+            code?: string; responseCode?: number; command?: string;
+          };
+          // Retry explicit transient rejections or connection failures before DATA.
+          const transient = (responseCode && responseCode >= 400 && responseCode < 500) ||
+            (command === "CONN" && ["ETIMEDOUT", "ESOCKET", "EDNS", "ECONNECTION"].includes(code ?? ""));
+          if (attempt === 1 && transient) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            continue;
+          }
+          console.error("[auth email] Signup delivery failed", { code, responseCode, attempt });
+          return;
+        }
+      }
+    });
+    return NextResponse.json({});
+  }
+
   try {
-    for (const m of mails) {
-      await sendAppEmail({
-        department: "orders",
-        authentication: true,
-        to: m.to,
-        subject: m.subject,
-        text: [m.text, m.button ? m.button.url : `Code: ${m.code}`, "If you didn't request this, you can ignore this email.", "Canuck Motors"].join("\n\n"),
-        html: brandedEmail({
-          preheader: m.pre,
-          title: m.title,
-          blocks: [
-            { type: "text", text: m.text },
-            ...(m.button ? [{ type: "button" as const, label: m.button.label, url: m.button.url }] : []),
-            ...(m.code ? [{ type: "box" as const, title: "Code", lines: [m.code] }] : []),
-            { type: "note", text: "If you didn't request this, you can safely ignore this email." },
-          ],
-        }),
-      });
-    }
+    for (const m of mails) await deliver(m);
   } catch {
     console.error("[auth email] SMTP delivery failed");
-    return NextResponse.json({ error: { http_code: 500, message: "Could not send the email" } }, { status: 500 });
+    return failure();
   }
 
   return NextResponse.json({});

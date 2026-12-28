@@ -92,7 +92,7 @@ export default async function InventoryImportPage({ searchParams }: PageProps) {
 
   return (
     <main className="min-h-screen bg-zinc-50 text-ink">
-      <div className="w-full max-w-[1400px] px-4 pb-14 pt-6 sm:px-5 lg:pl-4 lg:pr-6 lg:pt-8">
+      <div className="w-full max-w-[1400px] px-4 pb-14 pt-6 sm:px-5 lg:pl-[var(--admin-menu-space,0.5rem)] lg:pr-4 lg:pt-8">
         <Link
           href="/admin/inventory"
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-600 hover:text-brand"

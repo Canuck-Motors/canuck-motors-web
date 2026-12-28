@@ -61,7 +61,9 @@ export function AdminShell({ sidebar, children }: { sidebar: ReactNode; children
         </button>
       )}
 
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className={hidden ? "min-w-0 flex-1 lg:[--admin-menu-space:6rem]" : "min-w-0 flex-1"}>
+        {children}
+      </div>
     </div>
   );
 }

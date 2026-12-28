@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -189,6 +190,7 @@ const card =
   "rounded-[26px] border border-black/5 bg-white p-6 shadow-[0_14px_38px_rgba(0,0,0,0.06)]";
 
 export default async function AdminDashboardPage() {
+  await connection();
   const supabase = await createClient();
   const { data: role } = await supabase.rpc("current_user_staff_role");
 

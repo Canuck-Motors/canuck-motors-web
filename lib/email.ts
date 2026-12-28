@@ -97,7 +97,9 @@ export function isEmailConfigured(department: Department) {
 
 export async function sendAppEmail(message: EmailMessage) {
   const { from, options } = settings(message.department);
-  const transporter = nodemailer.createTransport(options);
+  const transporter = nodemailer.createTransport(message.authentication
+    ? { ...options, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 15000 }
+    : options);
 
   // Attach the logo inside the email itself, so it shows even when the site address is not public
   // (localhost) and when the mail app blocks remote images. Falls back to the hosted logo.
