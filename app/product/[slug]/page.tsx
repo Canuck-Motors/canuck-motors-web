@@ -414,7 +414,7 @@ export default async function ProductDetailPage({
 
             <FitCheck
               count={compatibilityCount}
-              rows={[...new Map(fitments.map((f) => [`${f.year}|${f.make}|${f.model}`, { year: f.year, make: f.make, model: f.model }])).values()]}
+              rows={[...new Map(fitments.map((f) => [`${f.year}|${f.make}|${f.model}|${f.engine}|${f.trim}`, { year: f.year, make: f.make, model: f.model, engine: f.engine, trim: f.trim }])).values()]}
             />
 
             <div data-main-buy className="mt-6 flex flex-wrap gap-3">
