@@ -81,8 +81,9 @@ export default function AddProductForm({ categories }: { categories: string[] })
             router.push(`/admin/images/${r.productId}`);
             return;
           }
-          setMsg({ ok: true, text: "Product added." });
-          router.push(`/admin/inventory/${r.productId}`);
+          setMsg({ ok: true, text: fd.get("show") === "on" ? "Product published." : "Product saved (hidden)." });
+          router.push("/admin/inventory");
+          router.refresh();
         });
       }}
       className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]"
