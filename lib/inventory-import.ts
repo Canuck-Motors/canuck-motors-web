@@ -306,3 +306,79 @@ export function parseProductFile(fileName: string, bytes: ArrayBuffer): ProductI
     }))
     .filter((r) => Object.entries(r).some(([k, v]) => k !== "row_number" && v));
 }
+
+// ---- Vehicle compatibility file (Year, Make, Model, Engine, Trim + optional columns) ----
+export type VehicleFileRow = {
+  row_number: number;
+  year: string;
+  endYear: string;
+  make: string;
+  model: string;
+  engine: string;
+  fuel: string;
+  trim: string;
+  body: string;
+  note: string;
+};
+
+const VEHICLE_ALIASES: Record<keyof Omit<VehicleFileRow, "row_number">, string[]> = {
+  year: ["year", "start year", "from year", "model year"],
+  endYear: ["through year", "end year", "to year", "until", "thru"],
+  make: ["make", "brand", "manufacturer"],
+  model: ["model"],
+  engine: ["engine", "engine size"],
+  fuel: ["fuel", "fuel type"],
+  trim: ["trim", "submodel", "sub model"],
+  body: ["body", "body type"],
+  note: ["note", "notes", "fitment note", "comment"],
+};
+
+export function parseVehicleFile(fileName: string, bytes: ArrayBuffer): VehicleFileRow[] {
+  const lower = fileName.toLowerCase();
+  let rows: string[][];
+  if (lower.endsWith(".csv")) {
+    const text = Buffer.from(bytes).toString("utf8").replace(/^\uFEFF/, "");
+    const delim = detectDelimiter(text);
+    rows = text
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0)
+      .map((line) => parseCsvLine(line, delim));
+  } else if (lower.endsWith(".xlsx")) {
+    rows = parseSheetXml(unzipEntries(Buffer.from(bytes)));
+  } else {
+    throw new Error("Please upload a .xlsx or .csv file.");
+  }
+  if (rows.length < 2) throw new Error("The file needs a header row and at least one vehicle row.");
+
+  const headers = rows[0].map((h) => String(h ?? ""));
+  const idx = Object.fromEntries(
+    (Object.keys(VEHICLE_ALIASES) as (keyof typeof VEHICLE_ALIASES)[]).map((key) => [
+      key,
+      headers.findIndex((h) => hasAlias(h, VEHICLE_ALIASES[key])),
+    ]),
+  ) as Record<keyof typeof VEHICLE_ALIASES, number>;
+
+  const missing = (["year", "make", "model", "engine", "trim"] as const).filter((k) => idx[k] < 0);
+  if (missing.length) {
+    throw new Error(
+      "Missing column" + (missing.length > 1 ? "s" : "") + ": " + missing.join(", ") +
+        ". Download the template to see the right headers.",
+    );
+  }
+  const get = (row: string[], i: number) => (i >= 0 ? String(row[i] ?? "").trim() : "");
+  return rows
+    .slice(1)
+    .map((row, n) => ({
+      row_number: n + 2,
+      year: get(row, idx.year),
+      endYear: get(row, idx.endYear),
+      make: get(row, idx.make),
+      model: get(row, idx.model),
+      engine: get(row, idx.engine),
+      fuel: get(row, idx.fuel).toUpperCase(),
+      trim: get(row, idx.trim),
+      body: get(row, idx.body),
+      note: get(row, idx.note),
+    }))
+    .filter((r) => r.year || r.make || r.model || r.engine || r.trim);
+}

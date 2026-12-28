@@ -19,6 +19,7 @@ function friendly(message: string) {
 function refresh() {
   updateTag("product-categories");
   updateTag("category-media");
+  updateTag("products-page");
   revalidatePath("/admin/categories");
   revalidatePath("/admin/inventory");
   revalidatePath("/", "layout");

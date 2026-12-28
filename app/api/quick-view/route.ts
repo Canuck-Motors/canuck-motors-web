@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isAmazonRedirectOn } from "@/lib/fulfillment-mode";
 import { boxFirst, imageUrl, isVideo } from "@/lib/product-images";
 import { withMaterial } from "@/lib/material";
+import { getHiddenCategoryFilter } from "@/lib/categories";
 
 const KEY_SPECS = ["Position", "Pad Material", "Water Pump Drive Type", "Pulley Included", "Impeller Material", "Housing Material", "Housing Included", "Includes Back Housing", "Seal In Box", "Contents", "Brake Type"];
 
@@ -22,12 +23,14 @@ async function handle(req: Request) {
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Bad id" }, { status: 400 });
 
   const pub = createPublicClient();
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data: p } = await pub
     .from("products")
     .select("id, product_name, sku, price, slug, position, amazon_url, product_images ( path, sort_order )")
     .eq("id", id)
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .maybeSingle();
   if (!p) return NextResponse.json({ error: "Not found" }, { status: 404 });
 

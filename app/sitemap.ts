@@ -2,6 +2,7 @@ import { getAllPosts } from "@/lib/blog-store";
 import type { MetadataRoute } from "next";
 import { createPublicClient } from "@/lib/supabase/public";
 import { getHiddenNavKeys } from "@/lib/site-nav";
+import { getHiddenCategoryFilter } from "@/lib/categories";
 
 const baseUrl =
   process.env.NEXT_PUBLIC_SITE_URL ||
@@ -12,12 +13,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const hiddenNav = await getHiddenNavKeys();
   const isShown = (key: string) => !hiddenNav.includes(key);
 
+  const hiddenCats = await getHiddenCategoryFilter();
   const [{ data: products }, { data: categories }, { data: brands }] = await Promise.all([
     supabase
       .from("products")
       .select("slug, updated_on")
       .eq("is_active", true)
       .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
       .not("slug", "is", null),
     supabase
       .from("product_categories")

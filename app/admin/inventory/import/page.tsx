@@ -92,7 +92,7 @@ export default async function InventoryImportPage({ searchParams }: PageProps) {
 
   return (
     <main className="min-h-screen bg-zinc-50 text-ink">
-      <div className="mx-auto max-w-6xl px-4 pb-14 pt-6 sm:px-7 lg:pt-8">
+      <div className="w-full max-w-[1400px] px-4 pb-14 pt-6 sm:px-5 lg:pl-4 lg:pr-6 lg:pt-8">
         <Link
           href="/admin/inventory"
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-600 hover:text-brand"
@@ -100,9 +100,9 @@ export default async function InventoryImportPage({ searchParams }: PageProps) {
           <ArrowLeft size={15} />
           Inventory
         </Link>
-        <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">Add &amp; import products</h1>
+        <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">Add products &amp; update stock</h1>
         <p className="mb-4 mt-1 text-sm text-zinc-600">
-          Create a product by hand or use a spreadsheet to update several items at once.
+          Add one new part, or update the stock of many parts at once with an Excel file.
         </p>
         <InventoryWorkspace categories={(cats ?? []).map((c) => c.category_name)} job={job}>
           {job && !importJob && <p role="alert">This stock update could not be found.</p>}
@@ -180,13 +180,13 @@ export default async function InventoryImportPage({ searchParams }: PageProps) {
           )}
 
           <section className="min-w-0 break-words rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6">
-            <h2 className="text-xl font-black text-ink">Import history</h2>
+            <h2 className="text-xl font-black text-ink">Past uploads</h2>
             <p className="mt-1 text-sm text-zinc-600">
-              The last 10 entries in each group. Select a stock update to see its results.
+              The last 10 entries in each group. Click a stock upload to see what changed.
             </p>
             <div className="mt-4 grid gap-6 lg:grid-cols-2">
               <div>
-                <p className="text-sm font-bold text-ink">Products added or updated</p>
+                <p className="text-sm font-bold text-ink">Products added or updated by file</p>
                 {(productJobs ?? []).length === 0 ? (
                   <p className="mt-2 text-sm text-muted-foreground">None yet.</p>
                 ) : (
@@ -209,7 +209,7 @@ export default async function InventoryImportPage({ searchParams }: PageProps) {
                 )}
               </div>
               <div>
-                <p className="text-sm font-bold text-ink">Stock update reports</p>
+                <p className="text-sm font-bold text-ink">Stock uploads</p>
                 {(stockJobs ?? []).length === 0 ? (
                   <p className="mt-2 text-sm text-muted-foreground">None yet.</p>
                 ) : (

@@ -16,6 +16,7 @@ import {
   type ShippingQuote,
   type ShipTo,
 } from "@/lib/standard-shipping";
+import { CLOSED_CATEGORY_MESSAGE, closedCartItems } from "@/lib/closed-cart";
 
 function getSiteUrl() {
   return (
@@ -135,6 +136,17 @@ export async function beginCheckout(formData: FormData) {
     const q = await quoteStandardForCart(supabase, authData.user.id, shipTo!.postal_code);
     if (!q.ok) fail(q.message);
     stdQuote = q as Extract<ShippingQuote, { ok: true }>;
+  }
+
+  // Parts from a category the admin closed must be removed from the cart first.
+  {
+    const { data: me } = await supabase.from("users").select("id").eq("auth_user_id", authData.user.id).maybeSingle();
+    const { data: activeCart } = me
+      ? await supabase.from("carts").select("id").eq("user_id", me.id).eq("status", "active").maybeSingle()
+      : { data: null };
+    if (activeCart && (await closedCartItems(supabase, activeCart.id)).length) {
+      redirect(`/cart?checkout_error=${encodeURIComponent(CLOSED_CATEGORY_MESSAGE)}`);
+    }
   }
 
   const { data: prepared, error: prepareError } = await supabase.rpc(

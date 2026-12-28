@@ -1,9 +1,10 @@
 "use server";
 
 import { parseDetails } from "@/lib/parse-product-pairs";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { setInventoryQuantity, setLowStockLevel } from "@/app/admin/actions";
 import { createClient } from "@/lib/supabase/server";
-import { parseProductFile, type ProductImportRow } from "@/lib/inventory-import";
+import { parseProductFile, parseVehicleFile, type ProductImportRow, type VehicleFileRow } from "@/lib/inventory-import";
 
 export type ImportResult = {
   row: number;
@@ -132,33 +133,10 @@ export async function addSingleProduct(formData: FormData): Promise<{
       low_stock: "",
     };
 
-    const values = (key: string) => formData.getAll(key).map(v => String(v).trim());
-    const pairs = (group: string) => {
-      const names = values(group + "Name");
-      const manual = values(group + "Value").map((value, i) => ({ name: names[i] || "", value }));
-      const mode = formData.get(group + "Mode");
-      const parsed = parseDetails(String(formData.get(group + "Paste") || ""), group === "specs",
-        mode === "lines" || (group !== "specs" && mode === "numbers") ? mode : "rows");
-      if (parsed.errors.length) throw new Error("Check pasted rows. " + parsed.errors[0]);
-      return [...manual, ...parsed.rows];
-    };
-    const bodies = values("vehicleBody");
-    const notes = values("vehicleNote");
-    const newFields = ["year","endYear","make","model","engine","fuel","trim","body","note"];
-    const columns = newFields.map(key => values("new"+key[0].toUpperCase()+key.slice(1)));
-    const manualVehicles = columns[0].map((_,i) => Object.fromEntries(
-      newFields.map((key,j) => [key,columns[j][i] || ""])
-    ));
-    const vehicles = values("vehicleId").map((id, i) => ({ id, body: bodies[i], note: notes[i] }));
+    const details = collectDetails(formData);
     const { data, error } = await supabase.rpc("admin_create_manual_product", {
       p_row: row,
-      p_details: {
-        amazon: String(formData.get("amazon") || "").trim(),
-        specs: pairs("specs"),
-        oe: pairs("oe"),
-        other: pairs("other"),
-        vehicles: [...vehicles, ...manualVehicles],
-      },
+      p_details: details,
     });
     if (error) throw new Error(error.message);
     if (!data) throw new Error("Could not add the product.");
@@ -171,6 +149,101 @@ export async function addSingleProduct(formData: FormData): Promise<{
   }
 }
 
+// Reads the detail panels (Amazon link, specifications, part numbers, vehicles) from the form.
+function collectDetails(formData: FormData) {
+  const values = (key: string) => formData.getAll(key).map((v) => String(v).trim());
+  const pairs = (group: string) => {
+    const names = values(group + "Name");
+    const manual = values(group + "Value").map((value, i) => ({ name: names[i] || "", value }));
+    const mode = formData.get(group + "Mode");
+    const parsed = parseDetails(
+      String(formData.get(group + "Paste") || ""),
+      group === "specs",
+      mode === "lines" || mode === "mixed" || (group !== "specs" && mode === "numbers") ? mode : "rows",
+    );
+    if (parsed.errors.length) throw new Error("Check pasted rows. " + parsed.errors[0]);
+    return [...manual, ...parsed.rows];
+  };
+  const bodies = values("vehicleBody");
+  const notes = values("vehicleNote");
+  const newFields = ["year", "endYear", "make", "model", "engine", "fuel", "trim", "body", "note"];
+  const columns = newFields.map((key) => values("new" + key[0].toUpperCase() + key.slice(1)));
+  const manualVehicles = columns[0].map((_, i) =>
+    Object.fromEntries(newFields.map((key, j) => [key, columns[j][i] || ""])),
+  );
+  const vehicles = values("vehicleId").map((id, i) => ({ id, body: bodies[i], note: notes[i] }));
+  return {
+    amazon: String(formData.get("amazon") || "").trim(),
+    specs: pairs("specs"),
+    oe: pairs("oe"),
+    other: pairs("other"),
+    vehicles: [...vehicles, ...manualVehicles],
+  };
+}
+
+export async function updateManualProduct(productId: number, formData: FormData): Promise<{ ok: boolean; message: string }> {
+  try {
+    if (!Number.isInteger(productId) || productId <= 0) throw new Error("Product not found.");
+    const supabase = await requireStaff();
+    const price = Number(formData.get("price"));
+    if (!Number.isFinite(price) || price < 0) throw new Error("Enter a valid price.");
+    const row = {
+      name: String(formData.get("name") || "").trim(),
+      category: String(formData.get("category") || "").trim(),
+      price,
+      description: String(formData.get("description") || "").trim(),
+      is_active: formData.get("show") === "on",
+    };
+    const removed = formData
+      .getAll("removeFitment")
+      .map((v) => Number(v))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    const { error } = await supabase.rpc("admin_update_manual_product", {
+      p_product_id: productId,
+      p_row: row,
+      p_details: collectDetails(formData),
+      p_remove_fitments: removed,
+    });
+    if (error) {
+      throw new Error(
+        /admin_update_manual_product|schema cache/.test(error.message)
+          ? "Run database/admin_update_manual_product.sql in the Supabase SQL editor first."
+          : error.message,
+      );
+    }
+
+    // Stock and low-stock level
+    const { data: inv } = await supabase
+      .from("inventory")
+      .select("quantity, low_stock_threshold")
+      .eq("product_id", productId)
+      .maybeSingle();
+    const qtyRaw = String(formData.get("quantity") ?? "").trim();
+    if (qtyRaw !== "") {
+      const qty = Number(qtyRaw);
+      if (!Number.isInteger(qty) || qty < 0) throw new Error("Stock must be a whole number, zero or more.");
+      if (!inv || Number(inv.quantity) !== qty) await setInventoryQuantity(productId, qty, "Edited on the product page");
+    }
+    const lowRaw = String(formData.get("threshold") ?? "").trim();
+    if (lowRaw !== "") {
+      const low = Number(lowRaw);
+      if (!inv || Number(inv.low_stock_threshold ?? 5) !== low) await setLowStockLevel(productId, low);
+    }
+
+    const { data: prod } = await supabase.from("products").select("slug").eq("id", productId).maybeSingle();
+    for (const tag of ["specs", "oe", "interchange", "fitments"]) {
+      updateTag(`product-${tag}:${productId}`);
+    }
+    if (prod?.slug) updateTag(`product:${String(prod.slug).toLowerCase()}`);
+    revalidatePath("/admin/inventory");
+    revalidatePath(`/admin/inventory/${productId}`);
+    revalidatePath("/", "layout");
+    return { ok: true, message: "Changes saved." };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Could not save the changes." };
+  }
+}
+
 export type ManualVehicle = { id: number; label: string };
 
 export async function findManualVehicles(query: string): Promise<ManualVehicle[]> {
@@ -179,4 +252,48 @@ export async function findManualVehicles(query: string): Promise<ManualVehicle[]
   const { data, error } = await supabase.rpc("admin_find_fitments", { p_query: query.trim() });
   if (error) throw new Error("Vehicle search failed.");
   return data ?? [];
+}
+
+export type VehicleFilePreview = {
+  ok: boolean;
+  error?: string;
+  fileName?: string;
+  rows?: VehicleFileRow[];
+  problems?: string[];
+};
+
+// Reads an Excel/CSV list of vehicles that fit a product. Nothing is saved here; the rows ride along with the product form.
+export async function previewVehicleFile(formData: FormData): Promise<VehicleFilePreview> {
+  try {
+    await requireStaff();
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a file first." };
+    if (file.size > 5 * 1024 * 1024) return { ok: false, error: "File is too large (5 MB max)." };
+    const all = parseVehicleFile(file.name, await file.arrayBuffer());
+    const maxYear = new Date().getFullYear() + 2;
+    const FUELS = ["GAS", "DIESEL", "ELECTRIC", "HYBRID", "ALL"];
+    const problems: string[] = [];
+    const rows: VehicleFileRow[] = [];
+    for (const r of all) {
+      const y = Number(r.year);
+      const ey = r.endYear ? Number(r.endYear) : null;
+      const bad =
+        !Number.isInteger(y) || y < 1886 || y > maxYear
+          ? "Year must be a number like 2020"
+          : ey !== null && (!Number.isInteger(ey) || ey < y || ey > maxYear)
+            ? "Through year must be a year after Year"
+            : !r.make || !r.model || !r.engine || !r.trim
+              ? "Make, Model, Engine and Trim are required"
+              : r.fuel && !FUELS.includes(r.fuel)
+                ? "Fuel must be GAS, DIESEL, ELECTRIC, HYBRID or ALL (or empty)"
+                : null;
+      if (bad) problems.push(`Row ${r.row_number}: ${bad}`);
+      else rows.push(r);
+    }
+    if (rows.length > 500) return { ok: false, error: "Use up to 500 vehicles per file." };
+    if (!rows.length) return { ok: false, error: problems[0] || "No vehicles found in the file.", problems };
+    return { ok: true, fileName: file.name, rows, problems };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not read the file." };
+  }
 }

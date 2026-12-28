@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AdminNav } from "@/components/AdminNav";
-import { saveProductEdit, setLowStockLevel } from "@/app/admin/actions";
+import AddProductForm from "@/components/admin/AddProductForm";
 
 export const instant = false;
 
@@ -28,7 +28,7 @@ export default async function EditProductPage({
 
   const { data: p } = await supabase
     .from("products")
-    .select("id, product_name, sku, slug, description, price, is_active, product_images(id), inventory(quantity, reserved_quantity, low_stock_threshold)")
+    .select("id, product_name, sku, slug, description, price, is_active, amazon_url, product_category_id, product_images(id), inventory(quantity, reserved_quantity, low_stock_threshold)")
     .eq("id", productId)
     .eq("is_delete", false)
     .maybeSingle();
@@ -37,6 +37,53 @@ export default async function EditProductPage({
   const inv = Array.isArray(p.inventory) ? p.inventory[0] : p.inventory;
   const images = Array.isArray(p.product_images) ? p.product_images.length : 0;
 
+
+  const [{ data: catRows }, { data: specRows }, { data: oeRows }, { data: otherRows }] = await Promise.all([
+    supabase.from("product_categories").select("id, category_name").eq("is_delete", false).order("category_name"),
+    supabase.from("product_specifications").select("spec_name, spec_value, sort_order").eq("product_id", productId).order("sort_order"),
+    supabase.from("product_oe_numbers").select("oe_brand, oe_number").eq("product_id", productId).order("id"),
+    supabase.from("product_interchanges").select("interchange_brand, interchange_number").eq("product_id", productId).order("id"),
+  ]);
+  const categoryName = (catRows ?? []).find((c) => Number(c.id) === Number(p.product_category_id))?.category_name ?? "";
+
+  // Current vehicles (all of them, page by page)
+  type FitRow = {
+    id: number;
+    comment: string | null;
+    body_type: string | null;
+    vehicle_fitments: {
+      year: { year: number } | null;
+      manufacturer: { manufacturer_name: string } | null;
+      models: { model_name: string } | null;
+      engine_sizes: { engine_name: string } | null;
+      trim: { trim_name: string } | null;
+    } | null;
+  };
+  const vehicles: { fitId: number; label: string; body: string; note: string }[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data: fits } = await supabase
+      .from("product_fitments")
+      .select(
+        "id, comment, body_type, vehicle_fitments ( year ( year ), manufacturer ( manufacturer_name ), models ( model_name ), engine_sizes ( engine_name ), trim ( trim_name ) )",
+      )
+      .eq("product_id", productId)
+      .order("id")
+      .range(from, from + 999);
+    for (const f of (fits ?? []) as unknown as FitRow[]) {
+      const v = f.vehicle_fitments;
+      if (!v) continue;
+      vehicles.push({
+        fitId: Number(f.id),
+        label: [v.year?.year, v.manufacturer?.manufacturer_name, v.models?.model_name, v.engine_sizes?.engine_name, v.trim?.trim_name]
+          .filter(Boolean)
+          .join(" "),
+        body: f.body_type ?? "",
+        note: f.comment ?? "",
+      });
+    }
+    if (!fits || fits.length < 1000) break;
+  }
+  vehicles.sort((a, b) => a.label.localeCompare(b.label));
 
   const { data: history } = await supabase.rpc("admin_stock_history", { p_product_id: productId });
   const log = (history ?? []) as {
@@ -80,43 +127,29 @@ export default async function EditProductPage({
         </div>
       </div>
 
-      <form
-        action={saveProductEdit.bind(null, p.id)}
-        className="max-w-3xl space-y-5 rounded-[26px] border border-black/5 bg-white p-6 shadow-[0_16px_46px_rgba(0,0,0,0.06)]"
-      >
-        <label className="block text-sm font-semibold text-ink">
-          Name
-          <input name="name" required defaultValue={p.product_name ?? ""} className={field} />
-        </label>
-        <label className="block text-sm font-semibold text-ink">
-          Price (CAD)
-          <input
-            name="price"
-            type="number"
-            step="0.01"
-            min={0}
-            required
-            defaultValue={Number(p.price ?? 0)}
-            className={`${field} max-w-48`}
-          />
-        </label>
-        <label className="block text-sm font-semibold text-ink">
-          Description
-          <textarea name="description" rows={10} defaultValue={p.description ?? ""} className={field} />
-        </label>
-        <label className="flex items-center gap-3 text-sm font-semibold text-ink">
-          <input type="checkbox" name="hidden" defaultChecked={!p.is_active} className="h-5 w-5 accent-[var(--brand,#d62828)]" />
-          Hide this product on the website
-        </label>
-        <div className="flex gap-3">
-          <button className="rounded-full bg-brand px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-dark">
-            Save changes
-          </button>
-          <Link href="/admin/inventory" className="rounded-full border px-6 py-2.5 text-sm font-semibold">
-            Cancel
-          </Link>
-        </div>
-      </form>
+      <AddProductForm
+        categories={(catRows ?? []).map((c) => c.category_name)}
+        edit={{
+          productId: p.id,
+          sku: p.sku,
+          name: p.product_name ?? "",
+          category: categoryName,
+          price: Number(p.price ?? 0),
+          quantity: Number(inv?.quantity ?? 0),
+          reserved: Number(inv?.reserved_quantity ?? 0),
+          threshold: Number(inv?.low_stock_threshold ?? 5),
+          description: p.description ?? "",
+          isActive: Boolean(p.is_active),
+          photoCount: images,
+          details: {
+            amazon: p.amazon_url ?? "",
+            specs: (specRows ?? []).map((r) => ({ name: r.spec_name ?? "", value: r.spec_value ?? "" })),
+            oe: (oeRows ?? []).map((r) => ({ name: r.oe_brand ?? "", value: r.oe_number ?? "" })),
+            other: (otherRows ?? []).map((r) => ({ name: r.interchange_brand ?? "", value: r.interchange_number ?? "" })),
+            vehicles,
+          },
+        }}
+      />
       {role === "admin" && <section className="max-w-3xl rounded-2xl border border-red-100 bg-white p-5">
         <h2 className="font-bold">Delete product</h2>
         <p className="text-sm text-muted-foreground">Remove this listing while keeping its SKU, order history and product details.</p>
@@ -124,37 +157,7 @@ export default async function EditProductPage({
       </section>}
 
       <section className="max-w-3xl rounded-[26px] border border-black/5 bg-white p-6 shadow-[0_16px_46px_rgba(0,0,0,0.06)]">
-        <h2 className="text-lg font-black text-ink">Stock</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {inv?.quantity ?? 0} on hand, {inv?.reserved_quantity ?? 0} reserved. Change the stock from the inventory list.
-        </p>
-        <form
-          action={async (fd) => {
-            "use server";
-            await setLowStockLevel(p.id, Number(fd.get("threshold")));
-          }}
-          className="mt-4 flex flex-wrap items-end gap-3"
-        >
-          <label className="text-sm font-semibold text-ink">
-            Low-stock level
-            <input
-              name="threshold"
-              type="number"
-              min={0}
-              required
-              defaultValue={inv?.low_stock_threshold ?? 5}
-              className="mt-1 block w-32 rounded-lg border border-black/10 px-3 py-2 font-normal"
-            />
-          </label>
-          <button className="rounded-full bg-ink px-5 py-2 text-sm font-bold text-white hover:bg-brand">
-            Save level
-          </button>
-          <span className="text-xs text-muted-foreground">Flagged as low when available stock is at or below this.</span>
-        </form>
-
-        <h3 className="mt-8 text-sm font-bold uppercase tracking-[0.14em] text-muted-foreground">
-          Stock history
-        </h3>
+        <h2 className="text-lg font-black text-ink">Stock history</h2>
         {log.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">No changes recorded yet.</p>
         ) : (

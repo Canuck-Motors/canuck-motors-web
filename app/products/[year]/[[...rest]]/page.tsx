@@ -8,6 +8,7 @@ import Link from "next/link";
 import { ProductCard } from "@/components/ProductCard";
 import { groupProducts } from "@/lib/product-order";
 import { safeJsonLd } from "@/lib/json-ld";
+import { getHiddenCategoryFilter } from "@/lib/categories";
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ||
@@ -202,6 +203,7 @@ export default async function VehicleProductsPage({ params }: PageProps) {
   // searches (year only) do not need huge ID lists.
   // -----------------------------------------
 
+  const hiddenCats = await getHiddenCategoryFilter();
   let productQuery = supabase
     .from("products")
     .select(
@@ -221,6 +223,7 @@ export default async function VehicleProductsPage({ params }: PageProps) {
     `,
     )
     .eq("is_active", true)
+    .not("product_category_id", "in", hiddenCats)
     .eq("product_fitments.vehicle_fitments.year_id", yearRow.id);
 
   if (manufacturer) {

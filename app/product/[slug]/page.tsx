@@ -17,6 +17,7 @@ import { getProductImages } from "@/lib/product-images";
 import { getFitments, getInterchanges, getOeNumbers, getSpecs } from "@/lib/product-details";
 import { isPlainPhoto } from "@/lib/plain-photos";
 import { safeJsonLd } from "@/lib/json-ld";
+import { getHiddenCategoryFilter } from "@/lib/categories";
 
 type PageProps = {
   params: Promise<{
@@ -53,13 +54,15 @@ async function getProduct(slug: string): Promise<Product | null> {
   const supabase = createPublicClient();
   const numericId = Number(slug);
 
+  const hiddenCats = await getHiddenCategoryFilter();
   let query = supabase
     .from("products")
     .select(
       "id, product_name, product_category_id, sku, description, price, amazon_url, meta_description, title_tag, position, product_super_type, slug"
     )
     .eq("is_active", true)
-    .eq("is_delete", false);
+    .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats);
 
   query = Number.isInteger(numericId) && numericId > 0
     ? query.eq("id", numericId)

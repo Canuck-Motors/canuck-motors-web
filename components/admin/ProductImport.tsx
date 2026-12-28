@@ -43,10 +43,10 @@ export default function ProductImport() {
     <section className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-bold">
-          {done ? "Import results" : file ? "Review changes" : "Import a spreadsheet"}
+          {done ? "Stock updated" : file ? "Check, then confirm" : "Import stocks"}
         </h2>
         <ol className="flex items-center gap-2 text-xs font-semibold text-zinc-500">
-          {["Upload", "Review", "Results"].map((label, i) => {
+          {["1. Upload", "2. Check", "3. Done"].map((label, i) => {
             const step = done ? 2 : file ? 1 : 0;
             return (
               <li
@@ -91,10 +91,10 @@ export default function ProductImport() {
             <label className="block rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-5">
               <span className="flex items-center gap-2 text-sm font-bold">
                 <FileSpreadsheet size={19} className="text-brand" />
-                Choose a spreadsheet
+                1. Choose your file
               </span>
               <span className="mt-1 block text-xs text-zinc-600">
-                Excel (.xlsx) or CSV · Up to 5,000 rows
+                Excel (.xlsx) or CSV · Up to 5,000 rows · needs the columns SKU and Quantity
               </span>
               <input
                 type="file"
@@ -105,11 +105,11 @@ export default function ProductImport() {
               />
             </label>
             <fieldset>
-              <legend className="mb-2 text-sm font-bold">How should stock quantities change?</legend>
+              <legend className="mb-2 text-sm font-bold">2. What should happen to the stock?</legend>
               <div className="grid gap-3 sm:grid-cols-2">
                 {[
-                  ["replace", "Replace stock", "Set the new total.", "10 in stock, file says 3 → 3 total"],
-                  ["add", "Add to stock", "Receive more units.", "10 in stock, file says 3 → 13 total"],
+                  ["replace", "Set stock to the file numbers", "Use this for a stock count.", "10 in stock, file says 3 → 3 total"],
+                  ["add", "Add the file numbers to stock", "Use this when new units arrive.", "10 in stock, file says 3 → 13 total"],
                 ].map(([id, name, help, example]) => (
                   <label
                     key={id}
@@ -137,15 +137,15 @@ export default function ProductImport() {
             </fieldset>
             <div className="flex flex-wrap items-center gap-3">
               <button disabled={pending} className="cm-button-primary gap-2 disabled:opacity-60">
-                {pending ? "Checking…" : "Preview changes"}
+                {pending ? "Checking…" : "3. Check my file"}
                 <ArrowRight size={16} />
               </button>
-              <p className="text-xs text-zinc-600">Nothing is saved until you confirm.</p>
+              <p className="text-xs text-zinc-600">Nothing changes until you confirm on the next step.</p>
             </div>
           </fieldset>
           <aside className="min-w-0 rounded-xl bg-zinc-50 p-4 text-sm leading-6 text-zinc-600">
             <h3 className="font-bold text-ink">Prepare your file</h3>
-            <p className="mt-2">For stock updates, use two columns.</p>
+            <p className="mt-2">Your file needs just two columns:</p>
             <table className="my-3 w-full overflow-hidden rounded-lg bg-white text-left text-xs">
               <thead>
                 <tr className="border-b">
@@ -166,17 +166,17 @@ export default function ProductImport() {
               className="flex items-center gap-2 font-semibold text-brand-dark hover:underline"
             >
               <Download size={15} />
-              Stock template
+              Download an empty template
             </button>
             <a
               className="mt-2 flex items-center gap-2 font-semibold text-brand-dark hover:underline"
               href="/admin/inventory/import/export"
             >
               <Download size={15} />
-              Download current stock
+              Download today’s stock (edit it and upload)
             </a>
-            <div className="mt-4 border-t pt-3">
-              <h3 className="font-bold text-ink">Adding new products?</h3>
+            <details className="mt-4 border-t pt-3">
+              <summary className="cursor-pointer font-bold text-ink">Adding new products with a file?</summary>
               <p className="my-2">
                 Include SKU, Name, Category and Price. Use an existing category. New products start hidden.
               </p>
@@ -190,7 +190,7 @@ export default function ProductImport() {
                 <Download size={15} />
                 New product template
               </button>
-            </div>
+            </details>
           </aside>
         </form>
       )}

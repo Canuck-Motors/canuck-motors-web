@@ -1,6 +1,8 @@
 import { findProductIds } from "@/lib/part-search";
 import { withMaterial } from "@/lib/material";
 import { createPublicClient } from "@/lib/supabase/public";
+import { getHiddenCategoryFilter, getHiddenCategoryIds } from "@/lib/categories";
+import { closedCategoryFor } from "@/lib/closed-category";
 
 /**
  * Shared catalog logic. Same rules as the website:
@@ -183,12 +185,14 @@ export async function searchCatalog(
 
   if (ids.size === 0) return [];
 
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data, error } = await supabase
     .from("products")
     .select("id, product_name, price, sku, slug, position")
     .in("id", Array.from(ids))
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .limit(50);
 
   if (error) {
@@ -354,6 +358,7 @@ export async function findPartsForVehicle(params: {
   );
 
   // Products for the given engines (and trim), using the website's rules
+  const hiddenCatsFilter = await getHiddenCategoryFilter();
   const fetchMatches = async (
     engineIds: number[],
     trimIds?: number[],
@@ -378,6 +383,7 @@ export async function findPartsForVehicle(params: {
         )
         .eq("is_active", true)
         .eq("is_delete", false)
+        .not("product_category_id", "in", hiddenCatsFilter)
         .eq("product_fitments.vehicle_fitments.year_id", yearRow.id)
         .eq("product_fitments.vehicle_fitments.manufacturer_id", make.id)
         .eq("product_fitments.vehicle_fitments.model_id", model.id)
@@ -866,11 +872,13 @@ export async function findVerifiedProductsForVehicle(
   const model = models.find((m) => norm(m.name) === norm(modelName));
   if (!model) return [];
 
+  const hiddenCats = await getHiddenCategoryFilter();
   let q = supabase
     .from("products")
     .select("id, product_name, price, sku, slug, position, product_fitments!inner ( vehicle_fitments!inner ( id ) )")
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .eq("product_fitments.vehicle_fitments.manufacturer_id", make.id)
     .eq("product_fitments.vehicle_fitments.model_id", model.id);
   for (const w of partWords.map(clean).filter((w) => w.length > 1)) q = q.ilike("product_name", `%${w}%`);
@@ -903,11 +911,13 @@ export async function findVerifiedProductsForVehicle(
 export async function skuListedForVehicle(sku: string, year: number, make: string, model: string) {
   const supabase = createPublicClient();
   const n = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data: prod } = await supabase
     .from("products")
     .select("id, sku")
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .eq("sku_norm", sku.toUpperCase().replace(/[^A-Z0-9]/g, ""))
     .maybeSingle();
   if (!prod) return null;
@@ -928,4 +938,29 @@ export async function skuListedForVehicle(sku: string, year: number, make: strin
     .eq("vehicle_fitments.model_id", md.id)
     .limit(1);
   return { sku: prod.sku as string, listed: (rows ?? []).length > 0 };
+}
+
+// Products matching this search that sit in a category the admin switched off (chatbot: "we closed that category").
+export async function closedCategoryForQuery(query: string): Promise<string | null> {
+  const byName = await closedCategoryFor(query);
+  if (byName) return byName;
+  const term = clean(query);
+  if (term.length < 2) return null;
+  const hidden = await getHiddenCategoryIds();
+  if (!hidden.length) return null;
+  const supabase = createPublicClient();
+  const ids = await findProductIds(supabase, term);
+  if (ids.size === 0) return null;
+  const { data } = await supabase
+    .from("products")
+    .select("product_category_id")
+    .in("id", Array.from(ids))
+    .eq("is_active", true)
+    .eq("is_delete", false)
+    .in("product_category_id", hidden)
+    .limit(1);
+  const cid = data?.[0]?.product_category_id;
+  if (!cid) return null;
+  const { data: cat } = await supabase.from("product_categories").select("category_name").eq("id", cid).maybeSingle();
+  return cat?.category_name ?? "that category";
 }

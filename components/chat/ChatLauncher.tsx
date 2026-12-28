@@ -96,6 +96,18 @@ export default function ChatLauncher() {
     return () => window.removeEventListener("cm-open-axel", openChat);
   }, []);
 
+  // Click anywhere outside the chat window: minimize it
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const box = boxRef.current;
+      if (box && e.target instanceof Node && !box.contains(e.target)) minimize();
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   useEffect(() => {
     const supabase = createClient();
     wipe(); // drop the old shared chat from before chats were per person

@@ -7,6 +7,7 @@ import ProductGridView from "@/components/ProductGridView";
 import { ProductCard } from "@/components/ProductCard";
 import { isVideo } from "@/lib/product-images";
 import { PRODUCT_TYPE_ORDER, typeRank } from "@/lib/product-order";
+import { getHiddenCategoryFilter } from "@/lib/categories";
 
 type FeaturedProduct = {
   id: number;
@@ -38,6 +39,7 @@ async function getFeaturedProducts(): Promise<FeaturedProduct[]> {
   // preferring products that already have a photo
   const picks = await Promise.all(
     PRODUCT_TYPE_ORDER.map(async ({ match, exclude }) => {
+      const hiddenCats = await getHiddenCategoryFilter();
       let q = supabase
         .from("products")
         .select(`
@@ -52,6 +54,7 @@ async function getFeaturedProducts(): Promise<FeaturedProduct[]> {
         `)
         .eq("is_active", true)
         .eq("is_delete", false)
+        .not("product_category_id", "in", hiddenCats)
         .ilike("product_name", `%${match}%`)
         .order("product_name")
         .limit(20);

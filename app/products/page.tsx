@@ -6,6 +6,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { ProductCard } from "@/components/ProductCard";
 import { createPublicClient } from "@/lib/supabase/public";
 import { safeJsonLd } from "@/lib/json-ld";
+import { getHiddenCategoryFilter } from "@/lib/categories";
 
 export const metadata: Metadata = {
   title: "Auto Parts",
@@ -20,11 +21,13 @@ async function getProducts() {
   cacheTag("products-page");
 
   const supabase = createPublicClient();
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data, error } = await supabase
     .from("products")
     .select("id, product_name, price, slug, sku, title_tag, position, product_images ( path, sort_order )")
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .order("product_name")
     .limit(1000);
 

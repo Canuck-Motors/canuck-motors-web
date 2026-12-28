@@ -1,3 +1,4 @@
+import { getHiddenCategoryFilter } from "@/lib/categories";
 import { createClient } from "@/lib/supabase/server";
 
 const clean = (s: string) => s.replace(/[%,()]/g, " ").trim().slice(0, 60);
@@ -10,11 +11,13 @@ export async function searchParts(query: string, limit = 8) {
   if (q.length < 2) return [];
 
   const supabase = await createClient();
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data, error } = await supabase
     .from("products")
     .select("id, product_name, price, sku, product_category_id")
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .or(`product_name.ilike.%${q}%,sku.ilike.%${q}%`)
     .limit(limit);
 
@@ -27,12 +30,14 @@ export async function searchParts(query: string, limit = 8) {
 
 export async function getPart(id: string | number) {
   const supabase = await createClient();
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data, error } = await supabase
     .from("products")
     .select("id, product_name, price, sku, product_category_id")
     .eq("id", id)
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .single();
 
   if (error) {
@@ -128,12 +133,14 @@ const productIds = [...new Set((links ?? []).map((l) => l.product_id))];
 console.log("Product IDs:", productIds);
 
   // 6. Product details, filtered by part name (ignoring spaces and plurals)
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data: products, error } = await supabase
     .from("products")
     .select("id, product_name, price, sku")
     .in("id", productIds)
     .eq("is_active", true)
-    .eq("is_delete", false);
+    .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats);
   if (error) {
     console.error("checkFitment error:", error.message);
     return { found: false, reason: "Lookup failed" };

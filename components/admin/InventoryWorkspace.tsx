@@ -6,9 +6,9 @@ import AddProductForm from "./AddProductForm";
 import ProductImport from "./ProductImport";
 
 const views = [
-  { id: "product", label: "Add one product", short: "Add product", icon: PackagePlus },
-  { id: "file", label: "Import spreadsheet", short: "Import file", icon: FileSpreadsheet },
-  { id: "history", label: "Import history", short: "History", icon: History },
+  { id: "product", label: "Add a product", short: "Add product", icon: PackagePlus },
+  { id: "file", label: "Import stocks", short: "Import stocks", icon: FileSpreadsheet },
+  { id: "history", label: "Past uploads", short: "History", icon: History },
 ] as const;
 type View = (typeof views)[number]["id"];
 
@@ -52,6 +52,11 @@ export default function InventoryWorkspace({
           </a>
         ))}
       </nav>
+      <p className="-mt-3 mb-5 text-sm text-zinc-600">
+        {view === "product" && "Fill in the 4 required fields (name, part number, category, price), then save. Everything else is optional."}
+        {view === "file" && "Update the stock of many parts at once: upload an Excel or CSV file with two columns, SKU and Quantity."}
+        {view === "history" && "See your earlier file uploads and what each one changed."}
+      </p>
       {/* Keep both forms mounted so a tab switch preserves input and file selections. */}
       <div hidden={view !== "product"}>
         <AddProductForm categories={categories} />

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ProductCard } from "@/components/ProductCard";
 import { createPublicClient } from "@/lib/supabase/public";
+import { getHiddenCategoryFilter } from "@/lib/categories";
 
 type PageProps = {
   params: Promise<{
@@ -49,12 +50,14 @@ async function searchProducts(searchTerm: string): Promise<SearchProduct[]> {
     return [];
   }
 
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data: products, error } = await supabase
     .from("products")
     .select("id, product_name, price, sku, slug, title_tag, position, product_images ( path, sort_order )")
     .in("id", Array.from(matchedProductIds))
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .limit(1000); // all matches (was 50: "water pump" alone matches about 200)
 
   if (error) {

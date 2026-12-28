@@ -324,6 +324,53 @@ export async function saveProductEdit(productId: number, formData: FormData) {
   redirect("/admin/inventory");
 }
 
+export type SaveState = { ok: boolean; message: string } | null;
+
+// One Save for everything on the edit page: details, visibility, stock and low-stock level.
+export async function saveProductAll(
+  productId: number,
+  _prev: SaveState,
+  formData: FormData
+): Promise<SaveState> {
+  try {
+    const price = Number(formData.get("price"));
+    if (!Number.isFinite(price) || price < 0) throw new Error("Enter a valid price.");
+    await updateProduct(productId, {
+      name: String(formData.get("name") || "").trim(),
+      description: String(formData.get("description") || ""),
+      price,
+      isActive: formData.get("hidden") !== "on",
+    });
+
+    const supabase = await requireStaff();
+    const { data: inv } = await supabase
+      .from("inventory")
+      .select("quantity, low_stock_threshold")
+      .eq("product_id", productId)
+      .maybeSingle();
+
+    const qtyRaw = String(formData.get("quantity") ?? "").trim();
+    if (qtyRaw !== "") {
+      const qty = Number(qtyRaw);
+      if (!Number.isInteger(qty) || qty < 0) throw new Error("Stock must be a whole number, zero or more.");
+      if (!inv || Number(inv.quantity) !== qty) {
+        await setInventoryQuantity(productId, qty, "Edited on the product page");
+      }
+    }
+
+    const lowRaw = String(formData.get("threshold") ?? "").trim();
+    if (lowRaw !== "") {
+      const low = Number(lowRaw);
+      if (!inv || Number(inv.low_stock_threshold ?? 5) !== low) await setLowStockLevel(productId, low);
+    }
+
+    revalidatePath(`/admin/inventory/${productId}`);
+    return { ok: true, message: "All changes saved." };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Could not save. Please try again." };
+  }
+}
+
 export async function setProductsVisibility(productIds: number[], isActive: boolean) {
   const ids = Array.from(new Set(productIds.filter((n) => Number.isInteger(n) && n > 0))).slice(0, 1000);
   if (!ids.length) return;

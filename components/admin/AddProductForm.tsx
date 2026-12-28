@@ -1,24 +1,59 @@
 "use client";
 
-import ManualProductDetails from "@/components/admin/ManualProductDetails";
+import ManualProductDetails, { Section, type DetailsInitial } from "@/components/admin/ManualProductDetails";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Eye, EyeOff, Package, ImagePlus, ChevronDown, Check } from "lucide-react";
-import { addSingleProduct } from "@/app/admin/inventory/import/product-actions";
+import { Eye, EyeOff, Package, ImagePlus, Check } from "lucide-react";
+import { addSingleProduct, updateManualProduct } from "@/app/admin/inventory/import/product-actions";
 import { updateProduct } from "@/app/admin/actions";
 import { uploadProductImageFiles } from "@/lib/upload-product-images";
 
-export default function AddProductForm({ categories }: { categories: string[] }) {
+export type EditInit = {
+  productId: number;
+  sku: string;
+  name: string;
+  category: string;
+  price: number;
+  quantity: number;
+  reserved: number;
+  threshold: number;
+  description: string;
+  isActive: boolean;
+  photoCount: number;
+  details: DetailsInitial;
+};
+
+export default function AddProductForm({ categories, edit }: { categories: string[]; edit?: EditInit }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [publish, setPublish] = useState(false);
+  const [publish, setPublish] = useState(edit?.isActive ?? false);
+  const [withCategory, setWithCategory] = useState(!edit);
   const [photoCount, setPhotoCount] = useState(0);
-  const [summary, setSummary] = useState({ sku: "", name: "", price: "", quantity: "0", category: "" });
+  const [summary, setSummary] = useState(
+    edit
+      ? {
+          sku: edit.sku,
+          name: edit.name,
+          price: String(edit.price),
+          quantity: String(edit.quantity),
+          category: edit.category,
+        }
+      : { sku: "", name: "", price: "", quantity: "0", category: "" },
+  );
   const input =
     "mt-1.5 w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm font-normal text-ink placeholder:text-zinc-400 focus:border-brand";
   const label = "min-w-0 text-sm font-semibold text-zinc-800";
   const card = "min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6";
+  // "Engine Water Pump - 000": category in front of the name (not repeated if the name already starts with it)
+  const withCat = (name: string, cat: string) => {
+    const n = name.trim();
+    const c = cat.trim();
+    if (!withCategory || !n || !c || n.toLowerCase().startsWith(c.toLowerCase())) return n;
+    return c + " - " + n;
+  };
+  const finalName = withCat(summary.name, summary.category);
   const status = publish ? "Public" : "Hidden";
   const Visibility = publish ? Eye : EyeOff;
   return (
@@ -45,11 +80,33 @@ export default function AddProductForm({ categories }: { categories: string[] })
           return;
         }
         const fd = new FormData(event.currentTarget);
+        fd.set("name", withCat(String(fd.get("name") || ""), String(fd.get("category") || "")));
         start(async () => {
           setMsg(null);
           // Upload photos separately. Do not send image bytes with the server action.
           const files = (fd.getAll("photos") as File[]).filter((f) => f.size > 0);
           fd.delete("photos");
+          if (edit) {
+            const saved = await updateManualProduct(edit.productId, fd).catch(() => ({
+              ok: false,
+              message: "Could not confirm the save. Check the product before trying again.",
+            }));
+            if (!saved.ok) {
+              setMsg({ ok: false, text: saved.message });
+              return;
+            }
+            if (files.length) {
+              const up = await uploadProductImageFiles(edit.productId, edit.sku, files).catch(() => null);
+              if (!up || !up.ok) {
+                setMsg({ ok: false, text: "Changes saved, but the new photos did not upload. Try again from Manage images." });
+                return;
+              }
+            }
+            setMsg({ ok: true, text: "Changes saved." });
+            router.push("/admin/inventory");
+            router.refresh();
+            return;
+          }
           const r = await addSingleProduct(fd).catch(() => ({
             ok: false,
             message: "Could not confirm the save. Check inventory before trying again.",
@@ -81,18 +138,25 @@ export default function AddProductForm({ categories }: { categories: string[] })
             router.push(`/admin/images/${r.productId}`);
             return;
           }
-          setMsg({ ok: true, text: "Product added." });
-          router.push(`/admin/inventory/${r.productId}`);
+          setMsg({ ok: true, text: fd.get("show") === "on" ? "Product published." : "Product saved (hidden)." });
+          router.push("/admin/inventory");
+          router.refresh();
         });
       }}
       className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]"
     >
       <div className="min-w-0 space-y-5">
         <section className={card}>
-          <h2 className="text-lg font-bold">Product basics</h2>
+          <h2 className="text-lg font-bold">{edit ? "Edit product basics" : "Product basics"}</h2>
           <p className="mt-1 text-sm text-zinc-600">
-            Fill in the required fields marked <span className="text-brand">*</span>. You can add photos and
-            details below.
+            {edit ? (
+              "Change anything here or in the panels below, then press Save changes."
+            ) : (
+              <>
+                Fill in the required fields marked <span className="text-brand">*</span>. You can add photos
+                and details below.
+              </>
+            )}
           </p>
           <div className="mt-5 grid min-w-0 gap-4 sm:grid-cols-2">
             <label className={label + " sm:col-span-2"}>
@@ -101,17 +165,45 @@ export default function AddProductForm({ categories }: { categories: string[] })
                 name="name"
                 required
                 maxLength={255}
+                defaultValue={edit?.name}
                 placeholder="e.g. Ceramic front brake pads"
                 className={input}
               />
+              <span hidden={!!edit} className="mt-2 flex items-start gap-2 text-xs font-normal text-zinc-600">
+                <input
+                  type="checkbox"
+                  checked={withCategory}
+                  onChange={(e) => setWithCategory(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-brand"
+                />
+                <span>
+                  Put the category in front of the name
+                  {finalName && finalName !== summary.name.trim() ? (
+                    <>
+                      : <strong className="text-ink">{finalName}</strong>
+                    </>
+                  ) : (
+                    " (e.g. Engine Water Pump - 000)"
+                  )}
+                </span>
+              </span>
             </label>
             <label className={label}>
               Part number (SKU) <span className="text-brand">*</span>
-              <input name="sku" required maxLength={100} placeholder="e.g. CM1044H" className={input} />
+              <input
+                name="sku"
+                required
+                maxLength={100}
+                placeholder="e.g. CM1044H"
+                defaultValue={edit?.sku}
+                readOnly={!!edit}
+                className={input + (edit ? " bg-zinc-100 text-zinc-600" : "")}
+              />
+              {edit && <span className="mt-1 block text-xs font-normal text-zinc-500">The part number can’t be changed.</span>}
             </label>
             <label className={label}>
               Category <span className="text-brand">*</span>
-              <select name="category" required className={input}>
+              <select name="category" required defaultValue={edit?.category ?? ""} className={input}>
                 <option value="">Choose a category</option>
                 {categories.map((c) => (
                   <option key={c} value={c}>
@@ -129,57 +221,67 @@ export default function AddProductForm({ categories }: { categories: string[] })
                 min={0}
                 required
                 placeholder="0.00"
+                defaultValue={edit?.price}
                 className={input}
               />
             </label>
             <label className={label}>
-              Starting stock
-              <input name="quantity" type="number" min={0} defaultValue={0} className={input} />
+              {edit ? "Units in stock" : "Starting stock"}
+              <input name="quantity" type="number" min={0} defaultValue={edit?.quantity ?? 0} className={input} />
+              {edit && <span className="mt-1 block text-xs font-normal text-zinc-500">{edit.reserved} reserved by open orders.</span>}
             </label>
+            {edit && (
+              <label className={label}>
+                Low-stock warning at
+                <input name="threshold" type="number" min={0} step={1} defaultValue={edit.threshold} className={input} />
+                <span className="mt-1 block text-xs font-normal text-zinc-500">Flagged as low at or below this.</span>
+              </label>
+            )}
             <label className={label + " sm:col-span-2"}>
               Description <span className="font-normal text-zinc-500">(optional)</span>
               <textarea
                 name="description"
-                rows={3}
+                rows={edit ? 8 : 3}
+                defaultValue={edit?.description}
                 placeholder="What’s included and what should buyers know?"
                 className={input}
               />
             </label>
           </div>
         </section>
-        <section className="min-w-0 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
-          <div className="px-4 py-4 sm:px-6">
+        <div className="min-w-0 space-y-4">
+          <div className="px-1">
             <h2 className="text-lg font-bold">
-              Product details <span className="text-sm font-normal text-zinc-500">(optional)</span>
+              {edit ? "Details" : "More details"} <span className="text-sm font-normal text-zinc-500">(all optional)</span>
             </h2>
             <p className="mt-1 text-sm text-zinc-600">
-              Open the sections you need. You can paste multiple specifications and part numbers.
+              Each part has its own panel. Click a panel to open it. An open panel turns red so you always
+              know where you are.
             </p>
           </div>
-          <details className="group border-t border-zinc-200">
-            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 text-sm font-semibold hover:bg-zinc-50 sm:px-6 [&::-webkit-details-marker]:hidden">
-              <ImagePlus size={18} className="text-zinc-500" />
-              Photos
-              {photoCount > 0 && <span className="rounded-md bg-zinc-100 px-2">{photoCount}</span>}
-              <ChevronDown size={17} className="ml-auto group-open:rotate-180" />
-            </summary>
-            <div className="px-4 pb-5 sm:px-6">
-              <input
-                name="photos"
-                type="file"
-                aria-label="Product photos"
-                multiple
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => setPhotoCount(e.target.files?.length || 0)}
-                className="block w-full min-w-0 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold"
-              />
-              <p className="mt-2 text-xs text-zinc-600">
-                JPG, PNG or WebP. The first photo is the main image.
+          <Section title="Photos" icon={ImagePlus} count={photoCount + (edit?.photoCount ?? 0)}>
+            {edit && (
+              <p className="mb-3 text-sm text-zinc-700">
+                This product has <strong>{edit.photoCount}</strong> photo{edit.photoCount === 1 ? "" : "s"}.{" "}
+                <Link href={`/admin/images/${edit.productId}`} className="font-bold text-brand hover:underline">
+                  Reorder or delete photos
+                </Link>
+                . Choose files below to add more.
               </p>
-            </div>
-          </details>
-          <ManualProductDetails />
-        </section>
+            )}
+            <input
+              name="photos"
+              type="file"
+              aria-label="Product photos"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => setPhotoCount(e.target.files?.length || 0)}
+              className="block w-full min-w-0 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold"
+            />
+            <p className="mt-2 text-xs text-zinc-600">JPG, PNG or WebP. The first photo is the main image.</p>
+          </Section>
+          <ManualProductDetails initial={edit?.details} />
+        </div>
       </div>
       <aside className={card + " xl:sticky xl:top-28"}>
         <h2 className="text-lg font-bold">Review product</h2>
@@ -188,7 +290,7 @@ export default function AddProductForm({ categories }: { categories: string[] })
             <Package size={20} />
           </span>
           <div className="min-w-0 break-words">
-            <p className="text-sm font-bold">{summary.name.trim() || "New product"}</p>
+            <p className="text-sm font-bold">{finalName || "New product"}</p>
             <p className="mt-0.5 text-xs text-zinc-600">{summary.sku.trim() || "No SKU yet"}</p>
           </div>
         </div>
@@ -197,7 +299,7 @@ export default function AddProductForm({ categories }: { categories: string[] })
             ["Category", summary.category || "—"],
             ["Price", summary.price ? "CA$" + Number(summary.price).toFixed(2) : "—"],
             ["Stock", (summary.quantity || "0") + " units"],
-            ["Photos", String(photoCount)],
+            ["Photos", String(photoCount + (edit?.photoCount ?? 0))],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between gap-4">
               <dt className="text-zinc-600">{k}</dt>
@@ -225,19 +327,21 @@ export default function AddProductForm({ categories }: { categories: string[] })
             onChange={(e) => setPublish(e.target.checked)}
             className="mt-0.5 size-4 shrink-0 accent-brand"
           />
-          <span>Publish immediately</span>
+          <span>{edit ? "Show on the website" : "Publish immediately"}</span>
         </label>
         <p className="mt-2 text-xs leading-5 text-zinc-600">
           {publish
             ? "Customers can see this product as soon as it’s saved."
-            : "Only staff can see it until you publish it from Inventory."}
+            : edit
+              ? "Hidden from customers. Only staff can see it."
+              : "Only staff can see it until you publish it from Inventory."}
         </p>
         <button
           disabled={pending || msg?.ok}
           className="cm-button-primary mt-5 w-full gap-2 disabled:opacity-60"
         >
           <Check size={17} />
-          {pending ? "Saving…" : publish ? "Save and publish" : "Save as hidden"}
+          {pending ? "Saving…" : edit ? (publish ? "Save changes" : "Save changes (hidden)") : publish ? "Save and publish" : "Save as hidden"}
         </button>
         {msg && (
           <p
