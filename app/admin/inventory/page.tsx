@@ -60,7 +60,7 @@ export default async function InventoryAdminPage({
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, product_name, sku, description, price, is_active, product_category_id, product_images(id, path, sort_order), inventory(quantity, reserved_quantity, low_stock_threshold)"
+        "id, product_name, sku, description, price, is_active, amazon_url, product_category_id, product_images(id, path, sort_order), inventory(quantity, reserved_quantity, low_stock_threshold)"
       )
       .eq("is_delete", false)
       .order("product_name")
@@ -87,6 +87,7 @@ export default async function InventoryAdminPage({
         price: Number(p.price ?? 0),
         isActive: Boolean(p.is_active),
         imageCount: imgs.length,
+        hasAmazon: Boolean(String(p.amazon_url ?? "").trim()),
         quantity: inv?.quantity ?? 0,
         reserved: inv?.reserved_quantity ?? 0,
         lowStock: inv?.low_stock_threshold ?? 5,
@@ -118,7 +119,7 @@ export default async function InventoryAdminPage({
           canDelete={role === "admin"}
           categories={(cats ?? []).map((c) => ({ id: c.id, name: c.category_name }))}
           initialFilter={
-            ["visible", "hidden", "noimage", "low", "out"].includes(String(filter)) ? (filter as "visible") : "all"
+            ["visible", "hidden", "noimage", "noamazon", "low", "out"].includes(String(filter)) ? (filter as "visible") : "all"
           }
         />
       </div>

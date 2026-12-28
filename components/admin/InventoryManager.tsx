@@ -22,12 +22,13 @@ export type InventoryRow = {
   categoryId: number | null;
   thumb: string | null;
   imageCount: number;
+  hasAmazon: boolean;
   quantity: number;
   reserved: number;
   lowStock: number;
 };
 
-type Filter = "all" | "visible" | "hidden" | "noimage" | "low" | "out";
+type Filter = "all" | "visible" | "hidden" | "noimage" | "noamazon" | "low" | "out";
 type SortKey = "name" | "price" | "stock";
 const PAGE = 50;
 
@@ -63,6 +64,7 @@ export default function InventoryManager({
       visible: rows.filter((r) => r.isActive).length,
       hidden: rows.filter((r) => !r.isActive).length,
       noimage: rows.filter((r) => r.imageCount === 0).length,
+      noamazon: rows.filter((r) => !r.hasAmazon).length,
       low: rows.filter(isLow).length,
       out: rows.filter(isOut).length,
     }),
@@ -75,6 +77,7 @@ export default function InventoryManager({
       if (filter === "visible" && !r.isActive) return false;
       if (filter === "hidden" && r.isActive) return false;
       if (filter === "noimage" && r.imageCount > 0) return false;
+      if (filter === "noamazon" && r.hasAmazon) return false;
       if (filter === "low" && !isLow(r)) return false;
       if (filter === "out" && !isOut(r)) return false;
       if (category && String(r.categoryId) !== category) return false;
@@ -187,6 +190,7 @@ export default function InventoryManager({
     ["low", "Low stock"],
     ["out", "Out of stock"],
     ["noimage", "No image"],
+    ["noamazon", "No Amazon link"],
   ];
 
   return (
@@ -345,6 +349,11 @@ export default function InventoryManager({
                           <div className="font-medium text-ink">{r.name}</div>
                           <div className="text-xs text-muted-foreground">
                             {r.sku} · {r.imageCount} photo{r.imageCount === 1 ? "" : "s"}
+                            {!r.hasAmazon && (
+                              <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-800">
+                                No Amazon link
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
