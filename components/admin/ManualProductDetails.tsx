@@ -1,17 +1,60 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { parseDetails, type DetailPair, type PasteMode } from "@/lib/parse-product-pairs";
-import { ClipboardPaste, Plus, Search, X } from "lucide-react";
+import {
+  Car,
+  ChevronDown,
+  ClipboardPaste,
+  Hash,
+  Link2,
+  ListChecks,
+  Tags,
+  type LucideIcon,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
 import { findManualVehicles, type ManualVehicle } from "@/app/admin/inventory/import/product-actions";
 
-const field = "mt-1 w-full min-w-0 rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm font-normal text-ink";
-const add = "inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-bold text-brand hover:bg-brand-tint disabled:opacity-50";
+const field =
+  "mt-1 w-full min-w-0 rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm font-normal text-ink";
+const add =
+  "inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-bold text-brand hover:bg-brand-tint disabled:opacity-50";
 const remove = "self-end rounded-lg p-3 text-muted-foreground hover:bg-red-50 hover:text-brand";
-const panel = "min-w-0 rounded-2xl border border-black/10 p-4";
+function Section({
+  title,
+  icon: Icon,
+  children,
+  count,
+  issue = false,
+}: {
+  title: string;
+  icon: LucideIcon;
+  children: ReactNode;
+  count?: number;
+  issue?: boolean;
+}) {
+  return (
+    <details className="group min-w-0 border-t border-zinc-200">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 text-sm font-semibold hover:bg-zinc-50 sm:px-6 [&::-webkit-details-marker]:hidden">
+        <Icon size={18} className="shrink-0 text-zinc-500" />
+        {title}
+        {issue ? (
+          <span className="text-xs text-red-700">Check rows</span>
+        ) : (
+          !!count && <span className="rounded-md bg-zinc-100 px-2">{count}</span>
+        )}
+        <ChevronDown size={17} className="ml-auto shrink-0 group-open:rotate-180" />
+      </summary>
+      <div className="min-w-0 px-4 pb-5 sm:px-6">{children}</div>
+    </details>
+  );
+}
 
 function Pairs({ title, group, hint }: { title: string; group: string; hint: string }) {
-  const [rows, setRows] = useState<(DetailPair & {id:number})[]>([]);
+  const [rows, setRows] = useState<(DetailPair & { id: number })[]>([]);
   const sequence = useRef(0);
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
@@ -29,95 +72,245 @@ function Pairs({ title, group, hint }: { title: string; group: string; hint: str
     seen.add(key);
   }
   function append(pairs: DetailPair[]) {
-    setRows([...rows, ...pairs.map(pair => ({...pair,id:sequence.current++}))]);
+    setRows([...rows, ...pairs.map((pair) => ({ ...pair, id: sequence.current++ }))]);
   }
   return (
-    <section className={panel}>
+    <Section
+      title={title}
+      icon={spec ? ListChecks : group === "oe" ? Hash : Tags}
+      count={count}
+      issue={errors.length > 0}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold text-ink">{title}{count > 0 && " (" + count + ")"}</h3>
         <div className="flex flex-wrap gap-1">
           <button type="button" className={add} aria-expanded={open} onClick={() => setOpen(!open)}>
-            <ClipboardPaste size={16} />{open ? "Hide paste area" : "Paste multiple"}
+            <ClipboardPaste size={16} />
+            {open ? "Hide paste area" : "Paste multiple"}
           </button>
-          <button type="button" className={add} disabled={count >= 500} onClick={() => append([{name:"",value:""}])}>
-            <Plus size={16} />{spec ? "Add specification" : group === "oe" ? "Add OE number" : "Add other number"}
+          <button
+            type="button"
+            className={add}
+            disabled={count >= 500}
+            onClick={() => append([{ name: "", value: "" }])}
+          >
+            <Plus size={16} />
+            {spec ? "Add specification" : group === "oe" ? "Add OE number" : "Add other number"}
           </button>
         </div>
       </div>
       {!count && !open && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-      {open && <div className="mt-3 rounded-xl bg-secondary/40 p-3">
-        <label className="block text-xs font-semibold">Paste format
-          <select className={field} value={mode} onChange={e => setMode(e.target.value as PasteMode)}>
-            <option value="rows">Two columns or one pair per line</option>
-            <option value="lines">{spec ? "Name and value on alternating lines" : "Brand and number on alternating lines"}</option>
-            {!spec && <option value="numbers">Part numbers only, one per line</option>}
-          </select>
-        </label>
-        <p className="mt-3 text-sm">{mode === "rows" ? "Paste two columns from Excel or Sheets, or separate each pair with a colon, pipe, equals sign or comma." : mode === "lines" ? "Paste the first field on one line, then its value on the next. Repeat for each pair." : "Keep spaces and hyphens inside each number."}</p>
-        <textarea value={raw} onChange={e => setRaw(e.target.value)} rows={5} spellCheck={false}
-          maxLength={600000} aria-label={"Paste " + title} className={field + " font-mono"}
-          placeholder={mode === "numbers" ? "00123-A\n00456-B" : (spec ? "Material: Ceramic\nPosition: Front" : "Ford: 00123-A\nFord: 00456-B").replaceAll(": ",mode === "lines" ? "\n" : ": ")} />
-      </div>}
-      {raw && <div className="mt-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-medium" role="status">{parsed.rows.length} pasted rows · Included when you save</p>
-          <div className="flex gap-2">
-            <button type="button" className={add} disabled={!parsed.rows.length || !!parsed.errors.length || count>500}
-              onClick={() => {append(parsed.rows);setRaw("");setOpen(false);}}>Edit as rows</button>
-            <button type="button" className={add} onClick={() => setRaw("")}>Clear paste</button>
-          </div>
+      {open && (
+        <div className="mt-3 rounded-xl bg-secondary/40 p-3">
+          <label className="block text-xs font-semibold">
+            Paste format
+            <select className={field} value={mode} onChange={(e) => setMode(e.target.value as PasteMode)}>
+              <option value="rows">Two columns or one pair per line</option>
+              <option value="lines">
+                {spec ? "Name and value on alternating lines" : "Brand and number on alternating lines"}
+              </option>
+              {!spec && <option value="numbers">Part numbers only, one per line</option>}
+            </select>
+          </label>
+          <p className="mt-3 text-sm">
+            {mode === "rows"
+              ? "Paste two columns from Excel or Sheets, or separate each pair with a colon, pipe, equals sign or comma."
+              : mode === "lines"
+                ? "Paste the first field on one line, then its value on the next. Repeat for each pair."
+                : "Keep spaces and hyphens inside each number."}
+          </p>
+          <textarea
+            value={raw}
+            onChange={(e) => setRaw(e.target.value)}
+            rows={5}
+            spellCheck={false}
+            maxLength={600000}
+            aria-label={"Paste " + title}
+            className={field + " font-mono"}
+            placeholder={
+              mode === "numbers"
+                ? "00123-A\n00456-B"
+                : (spec ? "Material: Ceramic\nPosition: Front" : "Ford: 00123-A\nFord: 00456-B").replaceAll(
+                    ": ",
+                    mode === "lines" ? "\n" : ": ",
+                  )
+            }
+          />
         </div>
-        {parsed.rows.length>0 && <div className="max-h-56 overflow-auto rounded-lg border border-black/10">
-          <table className="w-full table-fixed text-left text-sm">
-            <thead className="sticky top-0 bg-white"><tr><th className="p-2">{spec ? "Name" : "Brand"}</th><th className="p-2">{spec ? "Value" : "Part number"}</th></tr></thead>
-            <tbody>{parsed.rows.slice(0,500).map((r,i) => <tr key={i} className="border-t border-black/5">
-              <td className="break-words p-2">{r.name || "—"}</td><td className="break-words p-2">{r.value}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>}
-        <input type="hidden" name={group+"Paste"} value={raw} />
-        <input type="hidden" name={group+"Mode"} value={mode} />
-      </div>}
-      {errors.length > 0 && <p role="alert" className="mt-2 text-sm text-red-700">{errors.slice(0,3).join(" ")}{errors.length>3 && " More rows need review."}</p>}
-      {rows.map((row,i) => (
-        <div key={row.id} className="mt-3 grid grid-cols-[1fr_auto] gap-2 text-xs font-semibold sm:grid-cols-[1fr_1fr_auto]">
-          <label className="col-span-2 min-w-0 sm:col-span-1">{spec ? "Name" : "Brand (optional)"}
-            <input className={field} name={group + "Name"} required={spec} maxLength={160} value={row.name}
-              onChange={e => setRows(rows.map(r => r.id === row.id ? {...r,name:e.target.value} : r))} placeholder={spec ? "Material" : "Brand name"} />
+      )}
+      {raw && (
+        <div className="mt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium" role="status">
+              {parsed.rows.length} pasted rows · Included when you save
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className={add}
+                disabled={!parsed.rows.length || !!parsed.errors.length || count > 500}
+                onClick={() => {
+                  append(parsed.rows);
+                  setRaw("");
+                  setOpen(false);
+                }}
+              >
+                Edit as rows
+              </button>
+              <button type="button" className={add} onClick={() => setRaw("")}>
+                Clear paste
+              </button>
+            </div>
+          </div>
+          {parsed.rows.length > 0 && (
+            <div className="max-h-56 overflow-auto rounded-lg border border-black/10">
+              <table className="w-full table-fixed text-left text-sm">
+                <thead className="sticky top-0 bg-white">
+                  <tr>
+                    <th className="p-2">{spec ? "Name" : "Brand"}</th>
+                    <th className="p-2">{spec ? "Value" : "Part number"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parsed.rows.slice(0, 500).map((r, i) => (
+                    <tr key={i} className="border-t border-black/5">
+                      <td className="break-words p-2">{r.name || "—"}</td>
+                      <td className="break-words p-2">{r.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <input type="hidden" name={group + "Paste"} value={raw} />
+          <input type="hidden" name={group + "Mode"} value={mode} />
+        </div>
+      )}
+      {errors.length > 0 && (
+        <p data-import-error="true" tabIndex={-1} role="alert" className="mt-2 text-sm text-red-700">
+          {errors.slice(0, 3).join(" ")}
+          {errors.length > 3 && " More rows need review."}
+        </p>
+      )}
+      {rows.map((row, i) => (
+        <div
+          key={row.id}
+          className="mt-3 grid grid-cols-[1fr_auto] gap-2 text-xs font-semibold sm:grid-cols-[1fr_1fr_auto]"
+        >
+          <label className="col-span-2 min-w-0 sm:col-span-1">
+            {spec ? "Name" : "Brand (optional)"}
+            <input
+              className={field}
+              name={group + "Name"}
+              required={spec}
+              maxLength={160}
+              value={row.name}
+              onChange={(e) =>
+                setRows(rows.map((r) => (r.id === row.id ? { ...r, name: e.target.value } : r)))
+              }
+              placeholder={spec ? "Material" : "Brand name"}
+            />
           </label>
-          <label className="min-w-0">{spec ? "Value" : "Part number"}
-            <input className={field} name={group + "Value"} required maxLength={spec ? 1000 : 160} value={row.value}
-              onChange={e => setRows(rows.map(r => r.id === row.id ? {...r,value:e.target.value} : r))} placeholder={spec ? "Ceramic" : "Include any leading zeros"} />
+          <label className="min-w-0">
+            {spec ? "Value" : "Part number"}
+            <input
+              className={field}
+              name={group + "Value"}
+              required
+              maxLength={spec ? 1000 : 160}
+              value={row.value}
+              onChange={(e) =>
+                setRows(rows.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)))
+              }
+              placeholder={spec ? "Ceramic" : "Include any leading zeros"}
+            />
           </label>
-          <button type="button" className={remove} aria-label={`Remove ${title} row ${i+1}`} onClick={() => setRows(rows.filter(r => r.id !== row.id))}><X size={18} /></button>
+          <button
+            type="button"
+            className={remove}
+            aria-label={`Remove ${title} row ${i + 1}`}
+            onClick={() => setRows(rows.filter((r) => r.id !== row.id))}
+          >
+            <X size={18} />
+          </button>
         </div>
       ))}
-    </section>
+    </Section>
   );
 }
 
-function NewVehicle({index, onRemove}: {index:number; onRemove:()=>void}) {
-  const maxYear = new Date().getFullYear()+2;
-  return <fieldset className="mt-4 rounded-xl border border-black/10 bg-secondary/40 p-3">
-    <legend className="px-1 text-sm font-bold">New vehicle {index+1}</legend>
-    <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-      <label>Year<input className={field} name="newYear" type="number" min={1886} max={maxYear} required placeholder="2024" /></label>
-      <label>Through year (optional)<input className={field} name="newEndYear" type="number" min={1886} max={maxYear} placeholder="2026" /></label>
-      <label>Make<input className={field} name="newMake" required maxLength={150} placeholder="Ford" /></label>
-      <label>Model<input className={field} name="newModel" required maxLength={150} placeholder="F-150" /></label>
-      <label>Engine<input className={field} name="newEngine" required maxLength={150} placeholder="2.7L | V6" /></label>
-      <label>Fuel (optional)<select className={field} name="newFuel"><option value="">Unspecified</option>
-        {["GAS","DIESEL","ELECTRIC","HYBRID","ALL"].map(f=><option key={f}>{f}</option>)}</select></label>
-      <label>Trim<input className={field} name="newTrim" required maxLength={150} placeholder="XLT" /></label>
-      <label>Body type (optional)<input className={field} name="newBody" maxLength={120} placeholder="Crew cab" /></label>
-      <label className="sm:col-span-2 lg:col-span-4">Fitment note (optional)<input className={field} name="newNote" maxLength={500} placeholder="Front axle only" /></label>
-    </div>
-    <button type="button" className={add + " mt-2"} onClick={onRemove}><X size={16} />Remove vehicle</button>
-  </fieldset>;
+function NewVehicle({ index, onRemove }: { index: number; onRemove: () => void }) {
+  const maxYear = new Date().getFullYear() + 2;
+  return (
+    <fieldset className="mt-4 rounded-xl border border-black/10 bg-secondary/40 p-3">
+      <legend className="px-1 text-sm font-bold">New vehicle {index + 1}</legend>
+      <div className="grid gap-3 text-sm sm:grid-cols-2">
+        <label>
+          Year
+          <input
+            className={field}
+            name="newYear"
+            type="number"
+            min={1886}
+            max={maxYear}
+            required
+            placeholder="2024"
+          />
+        </label>
+        <label>
+          Through year (optional)
+          <input
+            className={field}
+            name="newEndYear"
+            type="number"
+            min={1886}
+            max={maxYear}
+            placeholder="2026"
+          />
+        </label>
+        <label>
+          Make
+          <input className={field} name="newMake" required maxLength={150} placeholder="Ford" />
+        </label>
+        <label>
+          Model
+          <input className={field} name="newModel" required maxLength={150} placeholder="F-150" />
+        </label>
+        <label>
+          Engine
+          <input className={field} name="newEngine" required maxLength={150} placeholder="2.7L | V6" />
+        </label>
+        <label>
+          Fuel (optional)
+          <select className={field} name="newFuel">
+            <option value="">Unspecified</option>
+            {["GAS", "DIESEL", "ELECTRIC", "HYBRID", "ALL"].map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Trim
+          <input className={field} name="newTrim" required maxLength={150} placeholder="XLT" />
+        </label>
+        <label>
+          Body type (optional)
+          <input className={field} name="newBody" maxLength={120} placeholder="Crew cab" />
+        </label>
+        <label className="sm:col-span-2">
+          Fitment note (optional)
+          <input className={field} name="newNote" maxLength={500} placeholder="Front axle only" />
+        </label>
+      </div>
+      <button type="button" className={add + " mt-2"} onClick={onRemove}>
+        <X size={16} />
+        Remove vehicle
+      </button>
+    </fieldset>
+  );
 }
 
 function Vehicles() {
-  const [manual,setManual] = useState<number[]>([]);
+  const [manual, setManual] = useState<number[]>([]);
   const serial = useRef(0);
   const [selected, setSelected] = useState<ManualVehicle[]>([]);
   const [query, setQuery] = useState("");
@@ -125,7 +318,9 @@ function Vehicles() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const select = (vehicle: ManualVehicle) => {
-    setSelected(old => old.length >= 500 || old.some(v => v.id === vehicle.id) ? old : [...old, vehicle]);
+    setSelected((old) =>
+      old.length >= 500 || old.some((v) => v.id === vehicle.id) ? old : [...old, vehicle],
+    );
   };
   async function search() {
     if (busy || query.trim().length < 2) return;
@@ -134,66 +329,158 @@ function Vehicles() {
     setNotice("");
     try {
       const matches = await findManualVehicles(query.trim());
-      setResults(matches.slice(0,60));
-      setNotice(matches.length > 60 ? "Showing 60 matches. Include a year, engine or trim to narrow the list."
-        : matches.length ? "Select each compatible vehicle below." : "No matches. Choose Add new vehicle to enter it manually.");
+      setResults(matches.slice(0, 60));
+      setNotice(
+        matches.length > 60
+          ? "Showing 60 matches. Include a year, engine or trim to narrow the list."
+          : matches.length
+            ? "Select each compatible vehicle below."
+            : "No matches. Choose Add new vehicle to enter it manually.",
+      );
     } catch {
       setNotice("Could not load vehicles. Please retry your search.");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
   return (
-    <section className={panel}>
-      <h3 className="font-bold text-ink">Vehicle Compatibility ({selected.length + manual.length})</h3>
-      <p className="my-2 text-xs text-muted-foreground">Search the vehicle catalog by year, make, model, engine or trim. You can select multiple vehicles.</p>
+    <Section icon={Car} title="Vehicle compatibility" count={selected.length + manual.length}>
+      <p className="my-2 text-xs text-muted-foreground">
+        Search the vehicle catalog by year, make, model, engine or trim. You can select multiple vehicles.
+      </p>
       <div className="flex items-center gap-2">
-        <input type="search" aria-label="Search vehicle catalog" placeholder="2020 Ford F-150" className={field} value={query} maxLength={100} readOnly={busy}
-          onChange={e => { setQuery(e.target.value); setResults([]); setNotice(""); }}
-          onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void search(); } }} />
+        <input
+          type="search"
+          aria-label="Search vehicle catalog"
+          placeholder="2020 Ford F-150"
+          className={field}
+          value={query}
+          maxLength={100}
+          readOnly={busy}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setResults([]);
+            setNotice("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void search();
+            }
+          }}
+        />
         <button type="button" className={add} disabled={busy || query.trim().length < 2} onClick={search}>
-          <Search size={16} />{busy ? "Searching…" : "Search"}
+          <Search size={16} />
+          {busy ? "Searching…" : "Search"}
         </button>
       </div>
-      <p role="status" className="mt-2 text-xs text-muted-foreground">{selected.length >= 500 ? "500 vehicles selected." : notice}</p>
-      {results.length > 0 && <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-black/10">
-        {results.map(v => {
-          const chosen = selected.some(s => s.id === v.id);
-          return <button type="button" key={v.id} className="flex w-full justify-between gap-3 border-b border-black/5 px-3 py-2 text-left text-sm hover:bg-brand-tint disabled:bg-secondary/50"
-            disabled={chosen || selected.length >= 500} onClick={() => select(v)}>
-            <span>{v.label}</span><span className="font-bold text-brand">{chosen ? "Added" : "Add"}</span>
-          </button>;
-        })}
-      </div>}
+      <p role="status" className="mt-2 text-xs text-muted-foreground">
+        {selected.length >= 500 ? "500 vehicles selected." : notice}
+      </p>
+      {results.length > 0 && (
+        <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-black/10">
+          {results.map((v) => {
+            const chosen = selected.some((s) => s.id === v.id);
+            return (
+              <button
+                type="button"
+                key={v.id}
+                className="flex w-full justify-between gap-3 border-b border-black/5 px-3 py-2 text-left text-sm hover:bg-brand-tint disabled:bg-secondary/50"
+                disabled={chosen || selected.length >= 500}
+                onClick={() => select(v)}
+              >
+                <span>{v.label}</span>
+                <span className="font-bold text-brand">{chosen ? "Added" : "Add"}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" className={add + " bg-brand-tint"} disabled={manual.length+selected.length>=500}
-          onClick={() => setManual([...manual,serial.current++])}><Plus size={16}/>Add new vehicle</button>
-        <p className="text-xs text-muted-foreground">New vehicles join the catalog when you save the product. Matching entries are reused.</p>
+        <button
+          type="button"
+          className={add + " bg-brand-tint"}
+          disabled={manual.length + selected.length >= 500}
+          onClick={() => setManual([...manual, serial.current++])}
+        >
+          <Plus size={16} />
+          Add new vehicle
+        </button>
+        <p className="text-xs text-muted-foreground">
+          New vehicles join the catalog when you save the product. Matching entries are reused.
+        </p>
       </div>
-      {manual.map((id,i) => <NewVehicle key={id} index={i} onRemove={() => setManual(manual.filter(n=>n!==id))}/>)}
-      {selected.map(v => <div key={v.id} className="mt-3 rounded-xl bg-secondary/50 p-3 text-sm">
-        <input type="hidden" name="vehicleId" value={v.id} />
-        <div className="flex items-center justify-between gap-2">
-          <strong>{v.label}</strong>
-          <button type="button" className={remove} aria-label={"Remove " + v.label} onClick={() => setSelected(selected.filter(s => s.id !== v.id))}><X size={18} /></button>
+      {manual.map((id, i) => (
+        <NewVehicle key={id} index={i} onRemove={() => setManual(manual.filter((n) => n !== id))} />
+      ))}
+      {selected.map((v) => (
+        <div key={v.id} className="mt-3 rounded-xl bg-secondary/50 p-3 text-sm">
+          <input type="hidden" name="vehicleId" value={v.id} />
+          <div className="flex items-center justify-between gap-2">
+            <strong>{v.label}</strong>
+            <button
+              type="button"
+              className={remove}
+              aria-label={"Remove " + v.label}
+              onClick={() => setSelected(selected.filter((s) => s.id !== v.id))}
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              Body type (optional)
+              <input name="vehicleBody" className={field} maxLength={120} />
+            </label>
+            <label>
+              Fitment note (optional)
+              <input name="vehicleNote" className={field} maxLength={500} />
+            </label>
+          </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label>Body type (optional)<input name="vehicleBody" className={field} maxLength={120} /></label>
-          <label>Fitment note (optional)<input name="vehicleNote" className={field} maxLength={500} /></label>
-        </div>
-      </div>)}
-    </section>
+      ))}
+    </Section>
   );
 }
 
 export default function ManualProductDetails() {
-  return <div className="min-w-0 space-y-3 md:col-span-2">
-    <label className="block text-sm font-semibold text-ink">Amazon product link (optional)
-      <input type="url" className={field} name="amazon" maxLength={2048} placeholder="https://www.amazon.ca/dp/…" />
-      <span className="mt-1 block text-xs font-normal text-muted-foreground">Used by Buy on Amazon when Amazon checkout is enabled. Accepts amazon.ca, amazon.com, a.co and amzn.to.</span>
-    </label>
-    <h3 className="pt-2 text-sm font-semibold text-ink">Product page details (optional)</h3>
-    <Pairs group="specs" title="Specification" hint="Add attributes such as material, finish or dimensions." />
-    <Vehicles />
-    <Pairs group="oe" title="OE Parts Number" hint="Original equipment references from the vehicle manufacturer." />
-    <Pairs group="other" title="Other Part Numbers" hint="Interchange and equivalent part numbers from other brands." />
-  </div>;
+  const [url, setUrl] = useState("");
+  return (
+    <>
+      <Section title="Amazon product link" icon={Link2} count={url.trim() ? 1 : 0}>
+        <label className="block text-sm font-semibold">
+          Product URL
+          <input
+            type="url"
+            className={field}
+            name="amazon"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            maxLength={2048}
+            placeholder="https://www.amazon.ca/dp/…"
+          />
+        </label>
+        <p className="mt-2 text-xs text-zinc-600">
+          Used when Amazon checkout is enabled. Paste an HTTPS link from amazon.ca, amazon.com, a.co or
+          amzn.to.
+        </p>
+      </Section>
+      <Pairs
+        group="specs"
+        title="Specifications"
+        hint="Add attributes such as material, finish or dimensions."
+      />
+      <Vehicles />
+      <Pairs
+        group="oe"
+        title="OE part numbers"
+        hint="Original equipment references from the vehicle manufacturer."
+      />
+      <Pairs
+        group="other"
+        title="Other part numbers"
+        hint="Interchange and equivalent part numbers from other brands."
+      />
+    </>
+  );
 }
