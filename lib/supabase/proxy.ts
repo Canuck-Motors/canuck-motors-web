@@ -9,7 +9,8 @@ export async function updateSession(request: NextRequest) {
 
   // If the env vars are not set, skip proxy check. You can remove this
   // once you setup the project.
-  if (request.nextUrl.pathname === "/api/auth/send-email" || !hasEnvVars) {
+  if (request.nextUrl.pathname === "/api/auth/send-email" ||
+      request.nextUrl.pathname === "/verify" || !hasEnvVars) {
     return supabaseResponse;
   }
 

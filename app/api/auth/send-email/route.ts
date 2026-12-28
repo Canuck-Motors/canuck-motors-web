@@ -1,3 +1,4 @@
+import { privateLink } from "@/lib/auth-link";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { sendAppEmail } from "@/lib/email";
@@ -40,32 +41,6 @@ function verify(req: Request, body: string): boolean {
   });
 }
 
-function linkFor(d: HookBody["email_data"], tokenHash: string): string {
-  // Supabase can supply the Auth API host as site_url. Only the storefront
-  // serves /auth/confirm. Never let a payload redirect choose the token host.
-  const site = new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || "");
-  if (site.hostname.endsWith(".supabase.co") ||
-      (site.protocol !== "https:" && site.hostname !== "localhost")) {
-    throw new Error("Invalid storefront URL for authentication emails");
-  }
-  const origin = site.origin;
-  let next = "/";
-  try {
-    const r = new URL(d.redirect_to);
-    if (r.origin === origin && !r.pathname.startsWith("//") && r.pathname !== "/auth/confirm") {
-      next = `${r.pathname}${r.search}`;
-    }
-  } catch {
-    /* use the site url */
-  }
-  const type = d.email_action_type === "magic_link" ? "magiclink" : d.email_action_type;
-  const url = new URL("/auth/confirm", origin);
-  url.searchParams.set("token_hash", tokenHash);
-  url.searchParams.set("type", type);
-  url.searchParams.set("next", next.startsWith("/") ? next : "/");
-  return url.toString();
-}
-
 export async function POST(req: Request) {
   const body = await req.text();
   if (!verify(req, body)) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
@@ -95,7 +70,7 @@ export async function POST(req: Request) {
         title: "Confirm your email address",
         pre: "One tap to finish creating your account.",
         text: `Hi ${name}, welcome to Canuck Motors. Tap the button below to confirm your email and finish creating your account.`,
-        button: { label: "Confirm email address", url: linkFor(d, d.token_hash) },
+        button: { label: "Confirm email address", url: privateLink(d.email_action_type, d.token_hash) },
       });
       break;
     case "recovery":
@@ -105,7 +80,7 @@ export async function POST(req: Request) {
         title: "Reset your password",
         pre: "Use this link to choose a new password.",
         text: `Hi ${name}, we received a request to reset your password. Tap the button below to choose a new one. If you didn't ask for this, you can ignore this email.`,
-        button: { label: "Reset password", url: linkFor(d, d.token_hash) },
+        button: { label: "Reset password", url: privateLink(d.email_action_type, d.token_hash) },
       });
       break;
     case "magiclink":
@@ -116,7 +91,7 @@ export async function POST(req: Request) {
         title: "Sign in to Canuck Motors",
         pre: "Your one-time sign-in link.",
         text: `Hi ${name}, tap the button below to sign in. The link works once and expires soon.`,
-        button: { label: "Sign in", url: linkFor(d, d.token_hash) },
+        button: { label: "Sign in", url: privateLink(d.email_action_type, d.token_hash) },
       });
       break;
     case "invite":
@@ -126,7 +101,7 @@ export async function POST(req: Request) {
         title: "You've been invited",
         pre: "Accept your invitation.",
         text: "You've been invited to create an account at Canuck Motors. Tap the button below to accept.",
-        button: { label: "Accept invitation", url: linkFor(d, d.token_hash) },
+        button: { label: "Accept invitation", url: privateLink(d.email_action_type, d.token_hash) },
       });
       break;
     case "email_change":
@@ -136,7 +111,7 @@ export async function POST(req: Request) {
         title: "Confirm your new email address",
         pre: "Confirm the change to your Canuck Motors account.",
         text: `Hi ${name}, tap the button below to confirm the change of email address on your Canuck Motors account.`,
-        button: { label: "Confirm email change", url: linkFor(d, d.token_hash) },
+        button: { label: "Confirm email change", url: privateLink(d.email_action_type, d.token_hash) },
       });
       if (user.new_email && d.token_hash_new && d.token_hash) {
         mails.push({
@@ -145,7 +120,7 @@ export async function POST(req: Request) {
           title: "Confirm the email address change",
           pre: "Approve the change to your Canuck Motors account.",
           text: `Hi ${name}, someone asked to change the email on your Canuck Motors account to ${user.new_email}. Tap the button below to approve it. If this wasn't you, ignore this email.`,
-          button: { label: "Approve change", url: linkFor(d, d.token_hash_new) },
+          button: { label: "Approve change", url: privateLink(d.email_action_type, d.token_hash_new) },
         });
       }
       break;
