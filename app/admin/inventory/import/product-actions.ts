@@ -47,20 +47,33 @@ export async function previewProductImport(formData: FormData): Promise<PreviewR
 
     let rows = parsed;
     if (formData.get("mode") === "add") {
-      const { data: prods } = await supabase
-        .from("products")
-        .select("sku, inventory(quantity)")
-        .eq("is_delete", false)
-        .in("sku", Array.from(new Set(parsed.map((r) => r.sku))));
+      // Match the import RPC's case-insensitive SKU lookup. A failed lookup
+      // must not turn an addition into a replacement.
+      const wanted = new Set(parsed.map(r => r.sku.toLowerCase()));
       const current = new Map<string, number>();
-      for (const p of prods ?? []) {
-        const inv = Array.isArray(p.inventory) ? p.inventory[0] : p.inventory;
-        current.set(String(p.sku).toLowerCase(), Number(inv?.quantity ?? 0));
+      for (let offset = 0; ; offset += 1000) {
+        const { data: prods, error: lookupError } = await supabase
+          .from("products")
+          .select("sku, inventory(quantity)")
+          .eq("is_delete", false)
+          .order("id")
+          .range(offset, offset + 999);
+        if (lookupError || !prods) throw new Error("Could not check current stock. Please retry the preview.");
+        for (const p of prods) {
+          const key = String(p.sku).toLowerCase();
+          if (!wanted.has(key)) continue;
+          const inv = Array.isArray(p.inventory) ? p.inventory[0] : p.inventory;
+          if (inv?.quantity == null || current.has(key)) {
+            throw new Error("Check the current stock for SKU " + p.sku + " before adding units.");
+          }
+          current.set(key, Number(inv.quantity));
+        }
+        if (prods.length < 1000 || current.size === wanted.size) break;
       }
       rows = parsed.map((r) => {
         const cur = current.get(r.sku.toLowerCase());
         const add = Number(r.quantity);
-        return cur === undefined || !Number.isFinite(add)
+        return cur === undefined || !r.quantity.trim() || !Number.isFinite(add)
           ? r
           : { ...r, quantity: String(Math.max(0, cur + add)) };
       });

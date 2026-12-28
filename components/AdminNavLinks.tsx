@@ -25,7 +25,7 @@ const baseLinks: NavItem[] = [
   { href: "/admin", label: "Overview", icon: Gauge },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
   { href: "/admin/inventory", label: "Inventory", icon: Boxes },
-  { href: "/admin/inventory/import", label: "Import Stock", icon: UploadCloud },
+  { href: "/admin/inventory/import", label: "Add & import", icon: UploadCloud },
   { href: "/admin/images", label: "Images", icon: ImageIcon },
   { href: "/admin/returns", label: "Returns", icon: RotateCcw },
 ];
@@ -52,7 +52,7 @@ export function AdminNavLinks({
       ]
     : [...baseLinks.slice(0, 4), categoriesLink, ...baseLinks.slice(4)];
 
-  // The most specific link wins (Import Stock beats Inventory)
+  // The most specific link wins (Add & import beats Inventory)
   const current =
     links
       .filter((l) => (l.href === "/admin" ? pathname === "/admin" : pathname === l.href || pathname.startsWith(l.href + "/")))
