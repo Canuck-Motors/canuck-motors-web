@@ -74,7 +74,6 @@ export async function updateSession(request: NextRequest) {
   "/api/blog/generate",
   "/api/fulfillment/process",
   "/api/auth/email-exists",
-  "/api/auth/send-email",
   "/manufacturers",
 ];
 
