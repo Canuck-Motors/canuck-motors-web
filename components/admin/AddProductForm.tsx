@@ -1,5 +1,6 @@
 "use client";
 
+import ManualProductDetails from "@/components/admin/ManualProductDetails";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Plus } from "lucide-react";
@@ -28,15 +29,22 @@ export default function AddProductForm({ categories }: { categories: string[] })
       </div>
 
       <form
-        action={(fd) =>
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (pending) return;
+          const fd = new FormData(event.currentTarget);
           start(async () => {
             setMsg(null);
-            const r = await addSingleProduct(fd);
+            // Upload photos separately. Do not send image bytes with the server action.
+            const files = (fd.getAll("photos") as File[]).filter((f) => f.size > 0);
+            fd.delete("photos");
+            const r = await addSingleProduct(fd).catch(() => ({
+              ok: false, message: "Could not confirm the save. Check inventory before trying again.", productId: undefined,
+            }));
             if (!r.ok || !r.productId) {
               setMsg({ ok: false, text: r.message });
               return;
             }
-            const files = (fd.getAll("photos") as File[]).filter((f) => f.size > 0);
             const sku = String(fd.get("sku") || "").trim();
             try {
               if (files.length) {
@@ -61,8 +69,8 @@ export default function AddProductForm({ categories }: { categories: string[] })
             }
             setMsg({ ok: true, text: "Product added." });
             router.push(`/admin/inventory/${r.productId}`);
-          })
-        }
+          });
+        }}
         className="mt-5 grid gap-4 md:grid-cols-2"
       >
         <label className="text-sm font-semibold text-ink">
@@ -83,8 +91,8 @@ export default function AddProductForm({ categories }: { categories: string[] })
         </label>
         <label className="text-sm font-semibold text-ink">
           Category
-          <select name="category" className={input}>
-            <option value="">(none)</option>
+          <select name="category" required className={input}>
+            <option value="">Choose a category</option>
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -96,6 +104,7 @@ export default function AddProductForm({ categories }: { categories: string[] })
           Description
           <textarea name="description" rows={4} className={input} />
         </label>
+        <ManualProductDetails />
         <label className="text-sm font-semibold text-ink md:col-span-2">
           Photos (optional)
           <input
@@ -118,7 +127,7 @@ export default function AddProductForm({ categories }: { categories: string[] })
             {pending ? "Adding..." : "Add product"}
           </button>
           {msg && (
-            <span className={`ml-4 text-sm font-semibold ${msg.ok ? "text-green-700" : "text-red-600"}`}>
+            <span role="status" className={`ml-4 text-sm font-semibold ${msg.ok ? "text-green-700" : "text-red-600"}`}>
               {msg.text}
             </span>
           )}

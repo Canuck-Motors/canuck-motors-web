@@ -118,28 +118,41 @@ export async function addSingleProduct(formData: FormData): Promise<{
       low_stock: "",
     };
 
-    const { data: existing } = await supabase
-      .from("products")
-      .select("id")
-      .ilike("sku", row.sku)
-      .eq("is_delete", false)
-      .limit(1)
-      .maybeSingle();
-    if (existing) throw new Error(`A product with SKU ${row.sku} already exists.`);
-
-    const { data, error } = await supabase.rpc("admin_import_products", {
-      p_rows: [row],
-      p_apply: true,
-      p_file_name: "Added by hand",
+    const values = (key: string) => formData.getAll(key).map(v => String(v).trim());
+    const pairs = (group: string) => {
+      const names = values(group + "Name");
+      return values(group + "Value").map((value, i) => ({ name: names[i] || "", value }));
+    };
+    const bodies = values("vehicleBody");
+    const notes = values("vehicleNote");
+    const vehicles = values("vehicleId").map((id, i) => ({ id, body: bodies[i], note: notes[i] }));
+    const { data, error } = await supabase.rpc("admin_create_manual_product", {
+      p_row: row,
+      p_details: {
+        amazon: String(formData.get("amazon") || "").trim(),
+        specs: pairs("specs"),
+        oe: pairs("oe"),
+        other: pairs("other"),
+        vehicles,
+      },
     });
-    if (error) throw new Error(friendly(error.message));
-
-    const res = (data as ImportResult[])[0];
-    if (!res || res.action === "error") throw new Error(res?.message || "Could not add the product.");
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error("Could not add the product.");
 
     revalidatePath("/admin/inventory");
-    return { ok: true, message: "Product added (hidden until you switch it on).", productId: res.product_id ?? undefined };
+    revalidatePath("/admin/inventory/import");
+    return { ok: true, message: "Product added (hidden until you switch it on).", productId: Number(data) };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Could not add the product." };
   }
+}
+
+export type ManualVehicle = { id: number; label: string };
+
+export async function findManualVehicles(query: string): Promise<ManualVehicle[]> {
+  const supabase = await requireStaff();
+  if (typeof query !== "string" || query.trim().length < 2 || query.length > 100) return [];
+  const { data, error } = await supabase.rpc("admin_find_fitments", { p_query: query.trim() });
+  if (error) throw new Error("Vehicle search failed.");
+  return data ?? [];
 }
