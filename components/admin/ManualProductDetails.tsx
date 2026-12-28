@@ -30,7 +30,7 @@ const field =
 const add =
   "inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-bold text-brand hover:bg-brand-tint disabled:opacity-50";
 const remove = "self-end rounded-lg p-3 text-muted-foreground hover:bg-red-50 hover:text-brand";
-function Section({
+export function Section({
   title,
   icon: Icon,
   children,
@@ -44,18 +44,24 @@ function Section({
   issue?: boolean;
 }) {
   return (
-    <details className="group min-w-0 border-t border-zinc-200">
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 text-sm font-semibold hover:bg-zinc-50 sm:px-6 [&::-webkit-details-marker]:hidden">
-        <Icon size={18} className="shrink-0 text-zinc-500" />
+    <details className="group min-w-0 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm transition open:border-brand open:shadow-md open:ring-2 open:ring-brand/15">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 text-sm font-bold hover:bg-zinc-50 group-open:bg-brand-tint group-open:text-brand-dark sm:px-6 [&::-webkit-details-marker]:hidden">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-zinc-100 text-zinc-600 transition group-open:bg-brand group-open:text-white">
+          <Icon size={18} />
+        </span>
         {title}
         {issue ? (
           <span className="text-xs text-red-700">Check rows</span>
         ) : (
           !!count && <span className="rounded-md bg-zinc-100 px-2">{count}</span>
         )}
-        <ChevronDown size={17} className="ml-auto shrink-0 group-open:rotate-180" />
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs font-semibold text-zinc-500 group-open:text-brand-dark">
+          <span className="group-open:hidden">Open</span>
+          <span className="hidden group-open:inline">Close</span>
+          <ChevronDown size={17} className="group-open:rotate-180" />
+        </span>
       </summary>
-      <div className="min-w-0 px-4 pb-5 sm:px-6">{children}</div>
+      <div className="min-w-0 px-4 pb-5 pt-4 sm:px-6">{children}</div>
     </details>
   );
 }
@@ -560,7 +566,7 @@ function Vehicles() {
 export default function ManualProductDetails() {
   const [url, setUrl] = useState("");
   return (
-    <>
+    <div className="space-y-4">
       <Section title="Amazon product link" icon={Link2} count={url.trim() ? 1 : 0}>
         <label className="block text-sm font-semibold">
           Product URL
@@ -595,6 +601,6 @@ export default function ManualProductDetails() {
         title="Other part numbers"
         hint="Interchange and equivalent part numbers from other brands."
       />
-    </>
+    </div>
   );
 }

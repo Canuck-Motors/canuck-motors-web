@@ -1,9 +1,9 @@
 "use client";
 
-import ManualProductDetails from "@/components/admin/ManualProductDetails";
+import ManualProductDetails, { Section } from "@/components/admin/ManualProductDetails";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Eye, EyeOff, Package, ImagePlus, ChevronDown, Check } from "lucide-react";
+import { Eye, EyeOff, Package, ImagePlus, Check } from "lucide-react";
 import { addSingleProduct } from "@/app/admin/inventory/import/product-actions";
 import { updateProduct } from "@/app/admin/actions";
 import { uploadProductImageFiles } from "@/lib/upload-product-images";
@@ -147,39 +147,30 @@ export default function AddProductForm({ categories }: { categories: string[] })
             </label>
           </div>
         </section>
-        <section className="min-w-0 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
-          <div className="px-4 py-4 sm:px-6">
+        <div className="min-w-0 space-y-4">
+          <div className="px-1">
             <h2 className="text-lg font-bold">
-              Product details <span className="text-sm font-normal text-zinc-500">(optional)</span>
+              More details <span className="text-sm font-normal text-zinc-500">(all optional)</span>
             </h2>
             <p className="mt-1 text-sm text-zinc-600">
-              Open the sections you need. You can paste multiple specifications and part numbers.
+              Each part has its own panel. Click a panel to open it. An open panel turns red so you always
+              know where you are.
             </p>
           </div>
-          <details className="group border-t border-zinc-200">
-            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 text-sm font-semibold hover:bg-zinc-50 sm:px-6 [&::-webkit-details-marker]:hidden">
-              <ImagePlus size={18} className="text-zinc-500" />
-              Photos
-              {photoCount > 0 && <span className="rounded-md bg-zinc-100 px-2">{photoCount}</span>}
-              <ChevronDown size={17} className="ml-auto group-open:rotate-180" />
-            </summary>
-            <div className="px-4 pb-5 sm:px-6">
-              <input
-                name="photos"
-                type="file"
-                aria-label="Product photos"
-                multiple
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => setPhotoCount(e.target.files?.length || 0)}
-                className="block w-full min-w-0 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold"
-              />
-              <p className="mt-2 text-xs text-zinc-600">
-                JPG, PNG or WebP. The first photo is the main image.
-              </p>
-            </div>
-          </details>
+          <Section title="Photos" icon={ImagePlus} count={photoCount}>
+            <input
+              name="photos"
+              type="file"
+              aria-label="Product photos"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => setPhotoCount(e.target.files?.length || 0)}
+              className="block w-full min-w-0 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold"
+            />
+            <p className="mt-2 text-xs text-zinc-600">JPG, PNG or WebP. The first photo is the main image.</p>
+          </Section>
           <ManualProductDetails />
-        </section>
+        </div>
       </div>
       <aside className={card + " xl:sticky xl:top-28"}>
         <h2 className="text-lg font-bold">Review product</h2>
