@@ -1,7 +1,8 @@
 "use server";
 
 import { parseDetails } from "@/lib/parse-product-pairs";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { setInventoryQuantity, setLowStockLevel } from "@/app/admin/actions";
 import { createClient } from "@/lib/supabase/server";
 import { parseProductFile, parseVehicleFile, type ProductImportRow, type VehicleFileRow } from "@/lib/inventory-import";
 
@@ -132,33 +133,10 @@ export async function addSingleProduct(formData: FormData): Promise<{
       low_stock: "",
     };
 
-    const values = (key: string) => formData.getAll(key).map(v => String(v).trim());
-    const pairs = (group: string) => {
-      const names = values(group + "Name");
-      const manual = values(group + "Value").map((value, i) => ({ name: names[i] || "", value }));
-      const mode = formData.get(group + "Mode");
-      const parsed = parseDetails(String(formData.get(group + "Paste") || ""), group === "specs",
-        mode === "lines" || mode === "mixed" || (group !== "specs" && mode === "numbers") ? mode : "rows");
-      if (parsed.errors.length) throw new Error("Check pasted rows. " + parsed.errors[0]);
-      return [...manual, ...parsed.rows];
-    };
-    const bodies = values("vehicleBody");
-    const notes = values("vehicleNote");
-    const newFields = ["year","endYear","make","model","engine","fuel","trim","body","note"];
-    const columns = newFields.map(key => values("new"+key[0].toUpperCase()+key.slice(1)));
-    const manualVehicles = columns[0].map((_,i) => Object.fromEntries(
-      newFields.map((key,j) => [key,columns[j][i] || ""])
-    ));
-    const vehicles = values("vehicleId").map((id, i) => ({ id, body: bodies[i], note: notes[i] }));
+    const details = collectDetails(formData);
     const { data, error } = await supabase.rpc("admin_create_manual_product", {
       p_row: row,
-      p_details: {
-        amazon: String(formData.get("amazon") || "").trim(),
-        specs: pairs("specs"),
-        oe: pairs("oe"),
-        other: pairs("other"),
-        vehicles: [...vehicles, ...manualVehicles],
-      },
+      p_details: details,
     });
     if (error) throw new Error(error.message);
     if (!data) throw new Error("Could not add the product.");
@@ -168,6 +146,101 @@ export async function addSingleProduct(formData: FormData): Promise<{
     return { ok: true, message: "Product added (hidden until you switch it on).", productId: Number(data) };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Could not add the product." };
+  }
+}
+
+// Reads the detail panels (Amazon link, specifications, part numbers, vehicles) from the form.
+function collectDetails(formData: FormData) {
+  const values = (key: string) => formData.getAll(key).map((v) => String(v).trim());
+  const pairs = (group: string) => {
+    const names = values(group + "Name");
+    const manual = values(group + "Value").map((value, i) => ({ name: names[i] || "", value }));
+    const mode = formData.get(group + "Mode");
+    const parsed = parseDetails(
+      String(formData.get(group + "Paste") || ""),
+      group === "specs",
+      mode === "lines" || mode === "mixed" || (group !== "specs" && mode === "numbers") ? mode : "rows",
+    );
+    if (parsed.errors.length) throw new Error("Check pasted rows. " + parsed.errors[0]);
+    return [...manual, ...parsed.rows];
+  };
+  const bodies = values("vehicleBody");
+  const notes = values("vehicleNote");
+  const newFields = ["year", "endYear", "make", "model", "engine", "fuel", "trim", "body", "note"];
+  const columns = newFields.map((key) => values("new" + key[0].toUpperCase() + key.slice(1)));
+  const manualVehicles = columns[0].map((_, i) =>
+    Object.fromEntries(newFields.map((key, j) => [key, columns[j][i] || ""])),
+  );
+  const vehicles = values("vehicleId").map((id, i) => ({ id, body: bodies[i], note: notes[i] }));
+  return {
+    amazon: String(formData.get("amazon") || "").trim(),
+    specs: pairs("specs"),
+    oe: pairs("oe"),
+    other: pairs("other"),
+    vehicles: [...vehicles, ...manualVehicles],
+  };
+}
+
+export async function updateManualProduct(productId: number, formData: FormData): Promise<{ ok: boolean; message: string }> {
+  try {
+    if (!Number.isInteger(productId) || productId <= 0) throw new Error("Product not found.");
+    const supabase = await requireStaff();
+    const price = Number(formData.get("price"));
+    if (!Number.isFinite(price) || price < 0) throw new Error("Enter a valid price.");
+    const row = {
+      name: String(formData.get("name") || "").trim(),
+      category: String(formData.get("category") || "").trim(),
+      price,
+      description: String(formData.get("description") || "").trim(),
+      is_active: formData.get("show") === "on",
+    };
+    const removed = formData
+      .getAll("removeFitment")
+      .map((v) => Number(v))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    const { error } = await supabase.rpc("admin_update_manual_product", {
+      p_product_id: productId,
+      p_row: row,
+      p_details: collectDetails(formData),
+      p_remove_fitments: removed,
+    });
+    if (error) {
+      throw new Error(
+        /admin_update_manual_product|schema cache/.test(error.message)
+          ? "Run database/admin_update_manual_product.sql in the Supabase SQL editor first."
+          : error.message,
+      );
+    }
+
+    // Stock and low-stock level
+    const { data: inv } = await supabase
+      .from("inventory")
+      .select("quantity, low_stock_threshold")
+      .eq("product_id", productId)
+      .maybeSingle();
+    const qtyRaw = String(formData.get("quantity") ?? "").trim();
+    if (qtyRaw !== "") {
+      const qty = Number(qtyRaw);
+      if (!Number.isInteger(qty) || qty < 0) throw new Error("Stock must be a whole number, zero or more.");
+      if (!inv || Number(inv.quantity) !== qty) await setInventoryQuantity(productId, qty, "Edited on the product page");
+    }
+    const lowRaw = String(formData.get("threshold") ?? "").trim();
+    if (lowRaw !== "") {
+      const low = Number(lowRaw);
+      if (!inv || Number(inv.low_stock_threshold ?? 5) !== low) await setLowStockLevel(productId, low);
+    }
+
+    const { data: prod } = await supabase.from("products").select("slug").eq("id", productId).maybeSingle();
+    for (const tag of ["specs", "oe", "interchange", "fitments"]) {
+      updateTag(`product-${tag}:${productId}`);
+    }
+    if (prod?.slug) updateTag(`product:${String(prod.slug).toLowerCase()}`);
+    revalidatePath("/admin/inventory");
+    revalidatePath(`/admin/inventory/${productId}`);
+    revalidatePath("/", "layout");
+    return { ok: true, message: "Changes saved." };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Could not save the changes." };
   }
 }
 

@@ -26,6 +26,15 @@ import {
 import type { VehicleFileRow } from "@/lib/inventory-import";
 import { parseVehiclePaste } from "@/lib/vehicle-paste";
 
+export type ExistingVehicle = { fitId: number; label: string; body: string; note: string };
+export type DetailsInitial = {
+  amazon: string;
+  specs: DetailPair[];
+  oe: DetailPair[];
+  other: DetailPair[];
+  vehicles: ExistingVehicle[];
+};
+
 const field =
   "mt-1 w-full min-w-0 rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm font-normal text-ink";
 const add =
@@ -67,9 +76,21 @@ export function Section({
   );
 }
 
-function Pairs({ title, group, hint }: { title: string; group: string; hint: string }) {
-  const [rows, setRows] = useState<(DetailPair & { id: number })[]>([]);
-  const sequence = useRef(0);
+function Pairs({
+  title,
+  group,
+  hint,
+  initial = [],
+}: {
+  title: string;
+  group: string;
+  hint: string;
+  initial?: DetailPair[];
+}) {
+  const [rows, setRows] = useState<(DetailPair & { id: number })[]>(() =>
+    initial.map((pair, i) => ({ ...pair, id: i })),
+  );
+  const sequence = useRef(initial.length);
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
   const [choice, setChoice] = useState<PasteChoice>("auto");
@@ -333,7 +354,9 @@ function NewVehicle({ index, onRemove }: { index: number; onRemove: () => void }
   );
 }
 
-function Vehicles() {
+function Vehicles({ existing = [] }: { existing?: ExistingVehicle[] }) {
+  const [removed, setRemoved] = useState<Set<number>>(new Set());
+  const [filter, setFilter] = useState("");
   const [manual, setManual] = useState<number[]>([]);
   const serial = useRef(0);
   const [selected, setSelected] = useState<ManualVehicle[]>([]);
@@ -413,7 +436,59 @@ function Vehicles() {
     }
   }
   return (
-    <Section icon={Car} title="Vehicle compatibility" count={selected.length + manual.length + allVehicles.length}>
+    <Section icon={Car} title="Vehicle compatibility" count={existing.length - removed.size + selected.length + manual.length + allVehicles.length}>
+      {existing.length > 0 && (
+        <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+          <p className="text-sm font-bold">
+            Currently fits {existing.length - removed.size} vehicle{existing.length - removed.size === 1 ? "" : "s"}
+            {removed.size > 0 && <span className="font-normal text-amber-800"> · {removed.size} will be removed when you save</span>}
+          </p>
+          <input
+            type="search"
+            aria-label="Filter current vehicles"
+            placeholder="Filter, e.g. Chrysler 2008"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className={field}
+          />
+          <div className="mt-2 max-h-64 overflow-y-auto rounded-lg border border-black/10 bg-white">
+            {existing
+              .filter((v) => {
+                const t = filter.toLowerCase().split(/\s+/).filter(Boolean);
+                return t.every((w) => v.label.toLowerCase().includes(w));
+              })
+              .slice(0, 400)
+              .map((v) => {
+                const gone = removed.has(v.fitId);
+                return (
+                  <div key={v.fitId} className="flex items-center justify-between gap-2 border-b border-black/5 px-3 py-1.5 text-xs">
+                    <span className={gone ? "text-zinc-400 line-through" : ""}>
+                      {v.label}
+                      {v.note ? <span className="text-zinc-500"> · {v.note}</span> : null}
+                    </span>
+                    <button
+                      type="button"
+                      className="shrink-0 rounded px-2 py-1 font-bold text-brand hover:bg-brand-tint"
+                      onClick={() =>
+                        setRemoved((old) => {
+                          const next = new Set(old);
+                          if (!next.delete(v.fitId)) next.add(v.fitId);
+                          return next;
+                        })
+                      }
+                    >
+                      {gone ? "Undo" : "Remove"}
+                    </button>
+                  </div>
+                );
+              })}
+          </div>
+          {existing.length > 400 && <p className="mt-1 text-xs text-zinc-500">Showing up to 400. Use the filter to find others.</p>}
+          {[...removed].map((id) => (
+            <input key={id} type="hidden" name="removeFitment" value={id} />
+          ))}
+        </div>
+      )}
       <div className="mt-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4">
         <p className="flex items-center gap-2 text-sm font-bold">
           <FileSpreadsheet size={18} className="text-brand" />
@@ -685,8 +760,8 @@ function Vehicles() {
   );
 }
 
-export default function ManualProductDetails() {
-  const [url, setUrl] = useState("");
+export default function ManualProductDetails({ initial }: { initial?: DetailsInitial }) {
+  const [url, setUrl] = useState(initial?.amazon ?? "");
   return (
     <div className="space-y-4">
       <Section title="Amazon product link" icon={Link2} count={url.trim() ? 1 : 0}>
@@ -709,17 +784,20 @@ export default function ManualProductDetails() {
       </Section>
       <Pairs
         group="specs"
+        initial={initial?.specs}
         title="Specifications"
         hint="Add attributes such as material, finish or dimensions."
       />
-      <Vehicles />
+      <Vehicles existing={initial?.vehicles} />
       <Pairs
         group="oe"
+        initial={initial?.oe}
         title="OE part numbers"
         hint="Original equipment references from the vehicle manufacturer."
       />
       <Pairs
         group="other"
+        initial={initial?.other}
         title="Other part numbers"
         hint="Interchange and equivalent part numbers from other brands."
       />
