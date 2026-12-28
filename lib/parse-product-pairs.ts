@@ -1,0 +1,60 @@
+export type DetailPair = { name: string; value: string };
+export type PasteMode = "rows" | "lines" | "numbers";
+
+function unquote(text: string) {
+  return text.trim().replace(/^"(.*)"$/, "$1").replaceAll('""', '"').trim();
+}
+
+// Split only outside quoted cells. Keep punctuation and leading zeros intact.
+function columns(line: string): string[] {
+  if (line.includes("\t")) return line.split("\t");
+  const sep = line.match(/[:=|]|\s+[–—-]\s+/) ?? line.match(/\s{2,}/);
+  const comma = line.indexOf(",");
+  if (sep && (comma < 0 || sep.index! < comma)) {
+    return [line.slice(0, sep.index), line.slice(sep.index! + sep[0].length)];
+  }
+  if (comma < 0) return [line];
+  const cells: string[] = [];
+  let quoted = false, start = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"' && (quoted || i === start)) quoted = !quoted;
+    if (line[i] === "," && !quoted) {
+      cells.push(line.slice(start, i));
+      start = i + 1;
+    }
+  }
+  return quoted ? [] : [...cells, line.slice(start)];
+}
+
+export function parseDetails(text: string, spec: boolean, mode: PasteMode) {
+  const rows: DetailPair[] = [];
+  const errors: string[] = [];
+  const lines = text.split(/\r\n?|\n/).map((line,i) => ({
+    line: line.replace(/\u00a0/g," ").replace(/^ +| +$/g,""), n: i+1
+  })).filter(x => x.line.trim());
+  for (let i=0; i<lines.length; i++) {
+    const {line,n} = lines[i];
+    let cells: string[];
+    if (mode === "lines") cells = [line,lines[++i]?.line || ""];
+    else if (mode === "numbers") cells = ["",line];
+    else {
+      cells = columns(line);
+      if (cells.length === 1 && !spec) {
+        const match = line.match(/^(.+)\s+(\S+)$/);
+        cells = match ? [match[1],match[2]] : ["",line];
+      }
+    }
+    const [name="",value=""] = cells.map(unquote);
+    if (!i && cells.length===2 && (spec
+      ? /^(name|specification|attribute|key|spec name)$/i.test(name) && /^(value|spec value)$/i.test(value)
+      : /^(brand|manufacturer|make)$/i.test(name) && /^(number|part number|oe number|oe part number|part #)$/i.test(value))) continue;
+    if (cells.length!==2 || !value || (spec && !name)) {
+      errors.push("Line " + n + " needs " + (spec ? "a name and value." : "a brand and part number, or just a number."));
+    } else if (name.length > 160 || value.length > (spec ? 1000 : 160)) {
+      errors.push("Line " + n + " is too long.");
+    } else {
+      rows.push({name,value});
+    }
+  }
+  return {rows,errors};
+}
