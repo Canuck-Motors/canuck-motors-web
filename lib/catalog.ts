@@ -1,6 +1,7 @@
 import { findProductIds } from "@/lib/part-search";
 import { withMaterial } from "@/lib/material";
 import { createPublicClient } from "@/lib/supabase/public";
+import { getHiddenCategoryFilter } from "@/lib/categories";
 
 /**
  * Shared catalog logic. Same rules as the website:
@@ -183,12 +184,14 @@ export async function searchCatalog(
 
   if (ids.size === 0) return [];
 
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data, error } = await supabase
     .from("products")
     .select("id, product_name, price, sku, slug, position")
     .in("id", Array.from(ids))
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .limit(50);
 
   if (error) {
@@ -866,11 +869,13 @@ export async function findVerifiedProductsForVehicle(
   const model = models.find((m) => norm(m.name) === norm(modelName));
   if (!model) return [];
 
+  const hiddenCats = await getHiddenCategoryFilter();
   let q = supabase
     .from("products")
     .select("id, product_name, price, sku, slug, position, product_fitments!inner ( vehicle_fitments!inner ( id ) )")
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .eq("product_fitments.vehicle_fitments.manufacturer_id", make.id)
     .eq("product_fitments.vehicle_fitments.model_id", model.id);
   for (const w of partWords.map(clean).filter((w) => w.length > 1)) q = q.ilike("product_name", `%${w}%`);

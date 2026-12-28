@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cacheLife, cacheTag } from "next/cache";
+import { createPublicClient } from "@/lib/supabase/public";
 import { sortByTypeOrder } from "@/lib/product-order";
 
 export type PublicCategory = {
@@ -51,4 +53,27 @@ export async function getVisibleCategories(supabase: SupabaseClient): Promise<Pu
     );
   }
   return sortByTypeOrder(rows, (c) => c.category_name);
+}
+
+// Categories the admin switched OFF (Top menu). Their products are hidden everywhere on the public site.
+export async function getHiddenCategoryIds(): Promise<number[]> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 60, expire: 3600 });
+  cacheTag("product-categories");
+  try {
+    const { data, error } = await createPublicClient()
+      .from("product_categories")
+      .select("id")
+      .eq("is_active", false);
+    if (error) return [];
+    return (data ?? []).map((r) => Number((r as { id: number }).id));
+  } catch {
+    return [];
+  }
+}
+
+// "(1,2)" for .not("product_category_id", "in", ...) on any public products query ("(0)" when nothing is off).
+export async function getHiddenCategoryFilter(): Promise<string> {
+  const ids = await getHiddenCategoryIds();
+  return `(${ids.length ? ids.join(",") : 0})`;
 }

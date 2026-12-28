@@ -8,6 +8,7 @@ import { createPublicClient } from "@/lib/supabase/public";
 import { ProductCard } from "@/components/ProductCard";
 import { sortByTypeOrder, groupProducts } from "@/lib/product-order";
 import VehicleParts from "@/components/VehicleParts";
+import { getHiddenCategoryFilter } from "@/lib/categories";
 
 export const instant = false;
 
@@ -59,6 +60,7 @@ async function getModelPage(brandSlug: string, modelSlug: string) {
   ).sort((a, b) => b - a);
 
   // Every product that fits any year/engine of this model
+  const hiddenCats = await getHiddenCategoryFilter();
   const { data: products } = await supabase
     .from("products")
     .select(
@@ -68,6 +70,7 @@ async function getModelPage(brandSlug: string, modelSlug: string) {
     )
     .eq("is_active", true)
     .eq("is_delete", false)
+    .not("product_category_id", "in", hiddenCats)
     .eq("product_fitments.vehicle_fitments.manufacturer_id", brand.id)
     .eq("product_fitments.vehicle_fitments.model_id", model.id)
     .order("product_name")
