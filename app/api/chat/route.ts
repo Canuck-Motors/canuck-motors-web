@@ -3,7 +3,6 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { listCategories } from "@/lib/parts";
-import { closedCategoryFor } from "@/lib/categories";
 import {
   findPartsByVin,
   findPartsForVehicle,
@@ -184,7 +183,7 @@ async function runTool(name: string, input: any) {
 
     // The admin switched this category off: say so instead of searching
     if (name === "find_parts_for_vehicle" || name === "find_parts_by_vin") {
-      const closed = await closedCategoryFor(String(input.part ?? ""));
+      const closed = await closedCategoryForQuery(String(input.part ?? ""));
       if (closed) return closedCategoryResult(closed);
     }
 

@@ -1,7 +1,8 @@
 import { findProductIds } from "@/lib/part-search";
 import { withMaterial } from "@/lib/material";
 import { createPublicClient } from "@/lib/supabase/public";
-import { closedCategoryFor, getHiddenCategoryFilter, getHiddenCategoryIds } from "@/lib/categories";
+import { getHiddenCategoryFilter, getHiddenCategoryIds } from "@/lib/categories";
+import { closedCategoryFor } from "@/lib/closed-category";
 
 /**
  * Shared catalog logic. Same rules as the website:
