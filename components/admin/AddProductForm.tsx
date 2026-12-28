@@ -24,7 +24,8 @@ export default function AddProductForm({ categories }: { categories: string[] })
   return (
     <form
       onChange={(event) => {
-        const element = event.target as HTMLInputElement;
+        const element: EventTarget = event.target;
+          if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement)) return;
         const { name, value } = element;
         if (["name", "sku", "price", "quantity", "category"].includes(name))
           setSummary((prev) => ({ ...prev, [name]: value }));
