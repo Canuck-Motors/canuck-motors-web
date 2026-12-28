@@ -14,7 +14,7 @@ export async function GET() {
     if (cats.some((c) => /brake pad/i.test(c.category_name))) {
       options.push({ label: "Brake pad kit (front & rear)", text: "I'm looking for a front and rear brake kit" });
     }
-    return NextResponse.json({ options }, { headers: { "cache-control": "public, max-age=60" } });
+    return NextResponse.json({ options }, { headers: { "cache-control": "no-store" } });
   } catch {
     return NextResponse.json({ options: [] });
   }

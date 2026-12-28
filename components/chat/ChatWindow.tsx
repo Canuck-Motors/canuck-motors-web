@@ -276,20 +276,23 @@ export default function ChatWindow({
     ];
   });
   const [partOptions, setPartOptions] = useState<PartOption[]>([]);
+  const [stageNow, setStageNow] = useState<string>("menu"); // refreshed below
   useEffect(() => {
     let alive = true;
-    fetch("/api/chat/parts")
+    // reload when the part list is shown, so categories switched on/off in admin appear
+    fetch("/api/chat/parts", { cache: "no-store" })
       .then((r) => r.json())
       .then((j: { options?: PartOption[] }) => alive && setPartOptions(j.options ?? []))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, []);
+  }, [stageNow]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [intro, setIntro] = useState(true);
   const [stage, setStage] = useState<"menu" | "parts" | "chat">("menu");
+  useEffect(() => setStageNow(stage), [stage]);
   const pathname = usePathname();
   const endRef = useRef<HTMLDivElement>(null);
   const ctxRef = useRef<unknown>(null); // last search, so spec answers narrow it
