@@ -162,7 +162,7 @@ function Pairs({ title, group, hint }: { title: string; group: string; hint: str
               {parsed.rows.length} pasted rows · Included when you save
               {choice === "auto" && parsed.rows.length > 0 && (
                 <span className="ml-2 text-xs font-normal text-zinc-500">
-                  (detected: {mode === "lines" ? "name and value on alternating lines" : "one pair per line"})
+                  (detected: {mode === "lines" ? "name and value on alternating lines" : mode === "mixed" ? "mixed lines" : "one pair per line"})
                 </span>
               )}
             </p>

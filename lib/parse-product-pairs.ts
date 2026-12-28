@@ -1,5 +1,5 @@
 export type DetailPair = { name: string; value: string };
-export type PasteMode = "rows" | "lines" | "numbers";
+export type PasteMode = "rows" | "lines" | "numbers" | "mixed";
 export type PasteChoice = PasteMode | "auto";
 
 function unquote(text: string) {
@@ -27,12 +27,44 @@ function columns(line: string): string[] {
   return quoted ? [] : [...cells, line.slice(start)];
 }
 
+// A line like "Package Weight: 1.8 lb (0.80 kg)" (clear separator with text on both sides), or a tab-separated pair.
+const PAIR_LINE = /^[^:=|\t]{1,120}?\s*[:=|]\s*\S|^[^\t]+\t+\S/;
+
+// Mixed paste: "Name: value" lines and "Name" / "value" line pairs in any order.
+function parseMixed(lines: { line: string; n: number }[], spec: boolean) {
+  const rows: DetailPair[] = [];
+  const errors: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const { line, n } = lines[i];
+    if (PAIR_LINE.test(line)) {
+      const cells = columns(line).map(unquote);
+      const [name = "", value = ""] = cells;
+      if (cells.length !== 2 || !value || (spec && !name)) errors.push("Line " + n + " needs a name and value.");
+      else rows.push({ name, value });
+      continue;
+    }
+    const next = lines[i + 1];
+    if (!next || PAIR_LINE.test(next.line)) {
+      errors.push("Line " + n + " needs a name and value.");
+      continue;
+    }
+    rows.push({ name: unquote(line), value: unquote(next.line) });
+    i++;
+  }
+  return { rows, errors };
+}
+
 export function parseDetails(text: string, spec: boolean, mode: PasteMode) {
   const rows: DetailPair[] = [];
   const errors: string[] = [];
   const lines = text.split(/\r\n?|\n/).map((line,i) => ({
     line: line.replace(/\u00a0/g," ").replace(/^ +| +$/g,""), n: i+1
   })).filter(x => x.line.trim());
+  if (mode === "mixed") {
+    const m = parseMixed(lines, spec);
+    if (m.rows.some((r) => r.name.length > 160 || r.value.length > (spec ? 1000 : 160))) m.errors.push("A line is too long.");
+    return m;
+  }
   for (let i=0; i<lines.length; i++) {
     const {line,n} = lines[i];
     let cells: string[];
@@ -64,6 +96,8 @@ export function parseDetails(text: string, spec: boolean, mode: PasteMode) {
 export function parseAuto(text: string, spec: boolean): ReturnType<typeof parseDetails> & { mode: PasteMode } {
   const rows = parseDetails(text, spec, "rows");
   if (!rows.errors.length) return { ...rows, mode: "rows" };
+  const mixed = parseDetails(text, spec, "mixed");
+  if (!mixed.errors.length && mixed.rows.length) return { ...mixed, mode: "mixed" };
   const lines = parseDetails(text, spec, "lines");
   if (!lines.errors.length && lines.rows.length) return { ...lines, mode: "lines" };
   return { ...rows, mode: "rows" };

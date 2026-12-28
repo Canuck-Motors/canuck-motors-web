@@ -138,7 +138,7 @@ export async function addSingleProduct(formData: FormData): Promise<{
       const manual = values(group + "Value").map((value, i) => ({ name: names[i] || "", value }));
       const mode = formData.get(group + "Mode");
       const parsed = parseDetails(String(formData.get(group + "Paste") || ""), group === "specs",
-        mode === "lines" || (group !== "specs" && mode === "numbers") ? mode : "rows");
+        mode === "lines" || mode === "mixed" || (group !== "specs" && mode === "numbers") ? mode : "rows");
       if (parsed.errors.length) throw new Error("Check pasted rows. " + parsed.errors[0]);
       return [...manual, ...parsed.rows];
     };
