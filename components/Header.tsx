@@ -28,6 +28,8 @@ export default function Header() {
   const [supabase] = useState(() => createClient());
   const router = useRouter();
   const pathname = usePathname();
+  // No cart button on the login and register pages
+  const hideCart = ["/login", "/register", "/auth/login", "/auth/sign-up"].includes(pathname);
   const [searching, startSearch] = useTransition();
 
   const [searchText, setSearchText] = useState("");
@@ -306,20 +308,22 @@ export default function Header() {
 
           <LanguageSwitch />
 
-          <Link
-            href="/cart"
-            data-cart-target
-            className="relative inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-bold text-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-brand"
-          >
-            <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Cart</span>
-            <span
-              aria-label={`${cartCount} item${cartCount === 1 ? "" : "s"} in cart`}
-              className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-black leading-none text-white shadow-md ring-2 ring-white"
+          {!hideCart && (
+            <Link
+              href="/cart"
+              data-cart-target
+              className="relative inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-bold text-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-brand"
             >
-              {cartCount > 99 ? "99+" : cartCount}
-            </span>
-          </Link>
+              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Cart</span>
+              <span
+                aria-label={`${cartCount} item${cartCount === 1 ? "" : "s"} in cart`}
+                className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-black leading-none text-white shadow-md ring-2 ring-white"
+              >
+                {cartCount > 99 ? "99+" : cartCount}
+              </span>
+            </Link>
+          )}
         </div>
       </div>
     </header>

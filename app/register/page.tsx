@@ -4,7 +4,7 @@ import Image from "next/image";
 import PasswordInput from "@/components/PasswordInput";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 const field =
@@ -21,6 +21,10 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (message) noticeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [message]);
   const [loading, setLoading] = useState(false);
   const [emailTaken, setEmailTaken] = useState(false);
 
@@ -171,7 +175,49 @@ export default function RegisterPage() {
             Create a Canuck Motors account for faster checkout and order tracking.
           </p>
 
-          <form onSubmit={handleRegister} className="mt-8 space-y-4">
+          {message && (
+            <div
+              ref={noticeRef}
+              role={success ? "status" : "alert"}
+              aria-live="polite"
+              className={`cm-notice mt-6 flex items-start gap-3 rounded-2xl border px-4 py-4 text-sm ${
+                success
+                  ? "border-green-200 bg-green-50 text-green-800 shadow-[0_10px_30px_rgba(22,163,74,0.18)]"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              {success ? (
+                <span className="cm-notice-icon relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-600 text-white">
+                  <span className="cm-notice-ring absolute inset-0 rounded-full bg-green-500" aria-hidden="true" />
+                  <svg className="relative h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="14" rx="2" />
+                    <path d="M3 7l9 6 9-6" />
+                  </svg>
+                </span>
+              ) : null}
+              <span className="min-w-0 pt-0.5 font-semibold leading-snug">
+                {success ? (
+                  <>
+                    <span className="block text-base font-black">Verify your email</span>
+                    <span className="font-medium">{message}</span>
+                  </>
+                ) : (
+                  message
+                )}
+              </span>
+            </div>
+          )}
+          <style>{`
+            @keyframes cm-notice-in { 0% { opacity: 0; transform: translateY(-14px) scale(0.96); } 60% { transform: translateY(2px) scale(1.01); } 100% { opacity: 1; transform: none; } }
+            @keyframes cm-notice-ring { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.9); opacity: 0; } }
+            @keyframes cm-notice-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+            .cm-notice { animation: cm-notice-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+            .cm-notice-ring { animation: cm-notice-ring 1.6s ease-out 3; }
+            .cm-notice-icon svg { animation: cm-notice-bob 1.4s ease-in-out 3; }
+            @media (prefers-reduced-motion: reduce) { .cm-notice, .cm-notice-ring, .cm-notice-icon svg { animation: none; } }
+          `}</style>
+
+          <form onSubmit={handleRegister} className="mt-6 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label
@@ -296,20 +342,6 @@ export default function RegisterPage() {
               {loading ? "Creating account..." : "Register"}
             </button>
           </form>
-
-          {message && (
-            <p
-              role={success ? "status" : "alert"}
-              aria-live="polite"
-              className={`mt-4 rounded-xl px-4 py-3 text-sm ${
-                success
-                  ? "bg-green-50 text-green-700"
-                  : "bg-red-50 text-red-700"
-              }`}
-            >
-              {message}
-            </p>
-          )}
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Already have an account?{" "}
