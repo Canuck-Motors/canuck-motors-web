@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { sortByTypeOrder } from "@/lib/product-order";
 
 export type PublicCategory = {
@@ -61,13 +62,19 @@ export async function getHiddenCategoryIds(): Promise<number[]> {
   cacheLife({ stale: 60, revalidate: 60, expire: 3600 });
   cacheTag("product-categories");
   try {
-    const { data, error } = await createPublicClient()
+    // Service role: the public key can't see categories that are switched off.
+    const { data, error } = await createAdminClient()
       .from("product_categories")
       .select("id")
-      .eq("is_active", false);
-    if (error) return [];
+      .eq("is_active", false)
+      .eq("is_delete", false);
+    if (error) {
+      console.error("Closed categories lookup failed:", error.message);
+      return [];
+    }
     return (data ?? []).map((r) => Number((r as { id: number }).id));
-  } catch {
+  } catch (e) {
+    console.error("Closed categories lookup failed:", e instanceof Error ? e.message : e);
     return [];
   }
 }
@@ -84,7 +91,7 @@ async function getCategoryStates(): Promise<{ name: string; active: boolean }[]>
   cacheLife({ stale: 60, revalidate: 60, expire: 3600 });
   cacheTag("product-categories");
   try {
-    const { data, error } = await createPublicClient()
+    const { data, error } = await createAdminClient()
       .from("product_categories")
       .select("category_name, is_active")
       .eq("is_delete", false);

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { isAmazonRedirectOn } from "@/lib/fulfillment-mode";
 
 const CART_EXPIRY_DAYS = 7;
@@ -62,7 +63,7 @@ export async function addToCart(productId: number): Promise<{ error?: string } |
 
   // The admin switched this category off
   if (product.product_category_id) {
-    const { data: cat } = await supabase
+    const { data: cat } = await createAdminClient()
       .from("product_categories")
       .select("is_active")
       .eq("id", product.product_category_id)

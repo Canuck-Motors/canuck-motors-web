@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const CLOSED_CATEGORY_MESSAGE =
@@ -8,10 +9,11 @@ export async function closedCartItems(
   supabase: SupabaseClient,
   cartId: number | string,
 ): Promise<{ itemId: number; productId: number; category: string }[]> {
-  const { data: off } = await supabase
+  const { data: off } = await createAdminClient()
     .from("product_categories")
     .select("id, category_name")
-    .eq("is_active", false);
+    .eq("is_active", false)
+    .eq("is_delete", false);
   if (!off?.length) return [];
   const names = new Map(off.map((c) => [Number(c.id), String(c.category_name)]));
   const { data: items } = await supabase.from("cart_items").select("id, product_id").eq("cart_id", cartId);
