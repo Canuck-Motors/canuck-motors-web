@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { amazonMcfShippingCents } from "@/lib/amazon-mcf-quote";
 
 export type ShippingZone = "BC" | "AB" | "ON" | "QC";
 
@@ -105,11 +106,21 @@ export async function quoteStandardForCart(
 
   const { data: products } = await supabase
     .from("products")
-    .select("id, weight_kg")
+    .select("id, weight_kg, sku")
     .in("id", items.map((i: { product_id: number }) => i.product_id));
+  const skus = new Map<number, string>((products ?? []).map((p: { id: number; sku: string | null }) => [p.id, p.sku ?? ""]));
   const weights = new Map<number, number | null>(
     (products ?? []).map((p: { id: number; weight_kg: number | null }) => [p.id, p.weight_kg == null ? null : Number(p.weight_kg)])
   );
+
+  const mcfCents = await amazonMcfShippingCents(
+    (items as { product_id: number; quantity: number }[]).map((it) => ({
+      sku: String(skus.get(it.product_id) ?? ""),
+      quantity: it.quantity,
+    })),
+    postal
+  );
+  if (mcfCents != null) return { ok: true, cents: mcfCents, zone, weightKg: 0, postal };
 
   let productWeight = 0;
   const unitWeightsKg: number[] = [];

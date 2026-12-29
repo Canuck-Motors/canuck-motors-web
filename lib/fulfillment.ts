@@ -17,7 +17,7 @@ type Address = {
   country?: string | null;
 };
 
-async function getAmazonAccessToken() {
+export async function getAmazonAccessToken() {
   const clientId = process.env.AMAZON_SP_API_CLIENT_ID;
   const clientSecret = process.env.AMAZON_SP_API_CLIENT_SECRET;
   const refreshToken = process.env.AMAZON_SP_API_REFRESH_TOKEN;
@@ -48,11 +48,11 @@ async function getAmazonAccessToken() {
   return String(payload.access_token);
 }
 
-function amazonEndpoint() {
+export function amazonEndpoint() {
   return (process.env.AMAZON_SP_API_ENDPOINT || "https://sellingpartnerapi-na.amazon.com").replace(/\/$/, "");
 }
 
-function marketplaceId() {
+export function marketplaceId() {
   return process.env.AMAZON_SP_API_MARKETPLACE_ID || "A2EUQ1WTGCTBG2";
 }
 
