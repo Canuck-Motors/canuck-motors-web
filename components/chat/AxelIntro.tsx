@@ -108,12 +108,6 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
           className="pointer-events-none aspect-square w-full rounded-3xl object-contain drop-shadow-lg"
         />
       </button>
-      <button type="button" aria-label="Dismiss Axel introduction" onClick={close}
-        className="absolute -top-5 right-0 grid h-8 w-8 place-items-center rounded-full bg-white text-black shadow-md hover:text-brand">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <path d="m3 3 10 10M13 3 3 13" />
-        </svg>
-      </button>
     </div>
   );
 }
