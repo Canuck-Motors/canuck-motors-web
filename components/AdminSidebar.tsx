@@ -17,9 +17,10 @@ export async function AdminSidebar() {
 
   let returnAttentionCount = 0;
   let orderAttentionCount = 0;
+  let warrantyAttentionCount = 0;
 
   if (role) {
-    const [{ count: returnCount }, { count: orderCount }] = await Promise.all([
+    const [{ count: returnCount }, { count: orderCount }, { count: warrantyCount }] = await Promise.all([
       supabase
         .from("return_requests")
         .select("id", { count: "exact", head: true })
@@ -29,10 +30,15 @@ export async function AdminSidebar() {
         .select("id", { count: "exact", head: true })
         .eq("payment_status", "paid")
         .in("status", TO_SHIP_STATUSES),
+      supabase
+        .from("warranties")
+        .select("id", { count: "exact", head: true })
+        .in("status", ["submitted", "received"]),
     ]);
 
     returnAttentionCount = returnCount ?? 0;
     orderAttentionCount = orderCount ?? 0;
+    warrantyAttentionCount = warrantyCount ?? 0;
   }
 
   return (
@@ -40,6 +46,7 @@ export async function AdminSidebar() {
       showStripe={role === "admin"}
       returnAttentionCount={returnAttentionCount}
       orderAttentionCount={orderAttentionCount}
+      warrantyAttentionCount={warrantyAttentionCount}
     />
   );
 }

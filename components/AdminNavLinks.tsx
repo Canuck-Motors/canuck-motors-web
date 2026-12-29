@@ -35,10 +35,12 @@ export function AdminNavLinks({
   showStripe,
   returnAttentionCount = 0,
   orderAttentionCount = 0,
+  warrantyAttentionCount = 0,
 }: {
   showStripe: boolean;
   returnAttentionCount?: number;
   orderAttentionCount?: number;
+  warrantyAttentionCount?: number;
 }) {
   const pathname = usePathname() ?? "";
   // Admins manage Categories inside the Top menu page; staff (no Top menu) keep it as a normal item.
@@ -108,6 +110,16 @@ export function AdminNavLinks({
                 }`}
               >
                 {returnAttentionCount > 99 ? "99+" : returnAttentionCount}
+              </span>
+            )}
+            {href === "/admin/warranties" && warrantyAttentionCount > 0 && (
+              <span
+                aria-label={`${warrantyAttentionCount} warranty claims need attention`}
+                className={`inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-black ${
+                  active ? "bg-white text-brand" : "bg-brand text-white"
+                }`}
+              >
+                {warrantyAttentionCount > 99 ? "99+" : warrantyAttentionCount}
               </span>
             )}
             {active && <span className="cm-side-dot hidden h-1.5 w-1.5 rounded-full bg-white lg:block" aria-hidden="true" />}
