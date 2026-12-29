@@ -21,10 +21,10 @@ export function queueIntro() {
 }
 
 export function shouldPlay(path: string, hasChat: boolean) {
-  if (/^\/(admin|checkout|auth|register)(\/|$)/.test(path)) return false;
+  if (path !== "/") return false;
   try {
     const state = sessionStorage.getItem(seenKey);
-    return state === "pending" || (!state && !hasChat && !/^\/login(\/|$)/.test(path));
+    return state === "pending" || (!state && !hasChat);
   } catch {
     return false;
   }

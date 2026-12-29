@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { paintAxel } from "./paintAxel";
 import { drawGenie } from "./drawGenie";
 import { usePathname } from "next/navigation";
 
@@ -8,6 +9,7 @@ import { shouldPlay, markPlayed } from "./introSession";
 
 export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: boolean; onOpen: () => void; onActive?: (on: boolean) => void }) {
   const path = usePathname() ?? "";
+  const surface = useRef<HTMLCanvasElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   const [show, setShow] = useState(false);
   const [ready, setReady] = useState(false);
@@ -19,11 +21,11 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
 
   useEffect(() => {
     if (!leaving || !show) return;
-    const video = player.current;
+    const still = surface.current;
     const gear = document.querySelector<HTMLElement>("[data-axel-gear]");
     const done = () => setShow(false);
-    if (!video || !gear) return done();
-    return drawGenie(video, gear, done);
+    if (!still || !gear) return done();
+    return drawGenie(still, gear, done);
   }, [leaving, show]);
 
   useEffect(() => {
@@ -46,15 +48,30 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
 
   useEffect(() => {
     const video = player.current;
-    if (!show || !video) return;
+    const canvas = surface.current;
+    if (!show || !video || !canvas) return;
+    const paint = paintAxel(video, canvas);
+    if (!paint) {
+      setShow(false);
+      return;
+    }
+    let frame = 0;
+    const tick = () => {
+      paint();
+      frame = requestAnimationFrame(tick);
+    };
     let active = true;
     const dismiss = () => setShow(false);
     let timer = window.setTimeout(dismiss, 10000);
     const playing = () => {
+      cancelAnimationFrame(frame);
+      tick();
       setReady(true);
       markPlayed();
     };
     const holdGreeting = () => {
+      cancelAnimationFrame(frame);
+      paint();
       window.clearTimeout(timer);
       timer = window.setTimeout(() => setLeaving(true), 1250);
     };
@@ -67,6 +84,7 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
     video.play().catch(() => { if (active) dismiss(); });
     return () => {
       active = false;
+      cancelAnimationFrame(frame);
       window.clearTimeout(timer);
       video.removeEventListener("playing", playing);
       video.removeEventListener("ended", holdGreeting);
@@ -75,23 +93,30 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
     };
   }, [show]);
 
-  if (!show) return null;
+  if (!show || path !== "/") return null;
   return (
     <div
-      hidden={!ready}
-      className={`fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.5rem)] right-2 z-50 w-[min(64vw,15rem,44dvh)] motion-reduce:hidden sm:bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+3.5rem)] sm:right-3 ${leaving ? "pointer-events-none" : "cm-axel-arrive"}`}
+      style={{ opacity: ready ? 1 : 0 }}
+      className={`fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.5rem)] right-2 z-50 w-[min(64vw,15rem,44dvh)] motion-reduce:hidden sm:bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+3.5rem)] sm:right-3 ${leaving || !ready ? "pointer-events-none" : "cm-axel-arrive"}`}
     >
-      <button disabled={leaving} type="button" onClick={onOpen} aria-label="Hi! I'm Axel 👋 How can I help you today? Open chat"
+      <button disabled={leaving || !ready} type="button" onClick={onOpen} aria-label="Hi! I'm Axel 👋 How can I help you today? Open chat"
         className="block w-full rounded-3xl focus-visible:outline-brand">
         <video
           ref={player}
-          src="/chat/axel-intro.webm?v=2"
+          src="/chat/axel-matte.mp4"
           muted
           playsInline
           disablePictureInPicture
           aria-hidden="true"
           onError={() => setShow(false)}
-          className="pointer-events-none aspect-square w-full rounded-3xl object-contain drop-shadow-lg"
+          style={{ position: "absolute", width: 2, height: 4, opacity: 0, pointerEvents: "none" }}
+        />
+        <canvas
+          ref={surface}
+          width={392}
+          height={392}
+          aria-hidden="true"
+          className="block aspect-square w-full drop-shadow-lg"
         />
       </button>
     </div>

@@ -1,18 +1,10 @@
 // The final frame has a transparent gap between the greeting and the antennae.
-export function drawGenie(video: HTMLVideoElement, gear: HTMLElement, done: () => void) {
+export function drawGenie(still: HTMLCanvasElement, gear: HTMLElement, done: () => void) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
-  const still = document.createElement("canvas");
-  const capture = still.getContext("2d");
-  if (!ctx || !capture || !video.videoWidth || !video.ended) {
-    done();
-    return;
-  }
-  still.width = video.videoWidth;
-  still.height = video.videoHeight;
-  capture.drawImage(video, 0, 0);
+  if (!ctx) return done();
 
-  const rect = video.getBoundingClientRect();
+  const rect = still.getBoundingClientRect();
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const pad = 48;
   const left = rect.left - pad;
@@ -31,7 +23,7 @@ export function drawGenie(video: HTMLVideoElement, gear: HTMLElement, done: () =
   });
   ctx.scale(ratio, ratio);
   document.body.append(canvas);
-  video.style.visibility = "hidden";
+  still.style.visibility = "hidden";
 
   const split = Math.round(still.height * 0.275);
   const ease = (v: number) => {
@@ -81,6 +73,6 @@ export function drawGenie(video: HTMLVideoElement, gear: HTMLElement, done: () =
     cancelAnimationFrame(frame);
     pulse?.cancel();
     canvas.remove();
-    video.style.visibility = "";
+    still.style.visibility = "";
   };
 }
