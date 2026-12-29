@@ -356,6 +356,7 @@ export default function WarrantyForm({
         const problem = validate(k, file).error || infos[k]?.error;
         if (problem) throw Error(problem);
       }
+      window.scrollTo({ top: 0, behavior: "smooth" });
       for (const k of files) {
         current = k;
         setStage(files.indexOf(k));
