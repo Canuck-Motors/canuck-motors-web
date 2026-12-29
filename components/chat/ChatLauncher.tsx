@@ -2,7 +2,7 @@
 
 import AxelIntro from "./AxelIntro";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import AxelIcon from "./AxelIcon";
 
@@ -145,7 +145,11 @@ export default function ChatLauncher() {
 
   return (
     <>
-      {!started && !open && !hasChat && <AxelIntro onOpen={launch} />}
+      {!started && !open && !hasChat && (
+        <Suspense fallback={null}>
+          <AxelIntro onOpen={launch} />
+        </Suspense>
+      )}
       {(open || started) && who && (
         <div ref={boxRef} className={open ? "" : "hidden"}>
           <ChatWindow key={who} storeKey={`${PREFIX}${who}`} name={firstName} signedIn={who !== "guest"} onClose={minimize} />
