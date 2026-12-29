@@ -15,7 +15,7 @@ export type ReturnDestination = {
 export function returnDestination(): ReturnDestination {
   const p = pickup();
   return {
-    name: process.env.RETURN_NAME || "UBER RETURN",
+    name: process.env.RETURN_NAME || "Canuck Motors Returns",
     street: process.env.RETURN_STREET || p.address.street,
     city: process.env.RETURN_CITY || p.address.city,
     state: process.env.RETURN_STATE || p.address.state,
