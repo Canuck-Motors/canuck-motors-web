@@ -4,7 +4,7 @@ import Link from "next/link";
 import WarrantyFilters from "@/components/admin/WarrantyFilters";
 import { actor, enabled } from "@/lib/warranty";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { kinds, stages, type Status } from "@/lib/warranty-model";
+import { actions, kinds, stages, type Status } from "@/lib/warranty-model";
 import WarrantySummary from "@/components/account/WarrantySummary";
 import WarrantyForm from "@/components/account/WarrantyForm";
 export const instant = false;
@@ -148,21 +148,24 @@ export default async function Page({
                       </li>
                     );
                   })}
-                  {keys.indexOf(r.status) < keys.length - 1 && (
+                  {Object.keys(actions[r.status as Status] ?? {}).length > 0 && (
                     <li className="relative pt-6">
                       <span
                         aria-hidden="true"
                         className="absolute -left-[34px] top-7 h-4 w-4 rounded-full bg-white ring-4 ring-white outline outline-2 -outline-offset-2 outline-zinc-300"
                       />
-                      <p className="text-sm text-zinc-500">
-                        Next: choose an action below
-                      </p>
+                      <a
+                        href={"#act-" + r.id}
+                        className="text-sm font-bold text-brand underline"
+                      >
+                        Next: choose an action below ↓
+                      </a>
                     </li>
                   )}
                 </ol>
               </section>
               {["baseline", "odometer", "part", "video"].some((k) => r[k]) && (
-                <details className="rounded-xl bg-zinc-50 p-4">
+                <details open className="rounded-xl bg-zinc-50 p-4">
                   <summary className="cursor-pointer text-sm font-bold">
                     Photos and video
                   </summary>
@@ -203,6 +206,7 @@ export default async function Page({
                   </div>
                 </details>
               )}
+              <div id={"act-" + r.id} className="scroll-mt-24">
               <WarrantyForm
                 key={r.status}
                 adminStatus={r.status}
@@ -210,6 +214,7 @@ export default async function Page({
                 item={r.item_id}
                 unit={r.unit}
               />
+              </div>
             </div>
           </details>
         );
