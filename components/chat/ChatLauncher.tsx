@@ -27,6 +27,7 @@ export default function ChatLauncher() {
   // A saved conversation exists: the button turns white with red text so the
   // customer can see their chat is still there.
   const [hasChat, setHasChat] = useState(false);
+  const [introOn, setIntroOn] = useState(false);
   // Once opened, the window stays mounted (just hidden) so a reply that is still
   // being written arrives even if the customer minimizes the chat.
   const [started, setStarted] = useState(false);
@@ -147,7 +148,7 @@ export default function ChatLauncher() {
     <>
       {!started && !open && !hasChat && (
         <Suspense fallback={null}>
-          <AxelIntro onOpen={launch} />
+          <AxelIntro onOpen={launch} onActive={setIntroOn} />
         </Suspense>
       )}
       {(open || started) && who && (
@@ -155,7 +156,7 @@ export default function ChatLauncher() {
           <ChatWindow key={who} storeKey={`${PREFIX}${who}`} name={firstName} signedIn={who !== "guest"} onClose={minimize} />
         </div>
       )}
-      {!open && (
+      {!open && !introOn && (
         <button
           type="button"
           onClick={launch}

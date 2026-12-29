@@ -5,11 +5,17 @@ import { usePathname } from "next/navigation";
 
 const seenKey = "cm-axel-intro-v1";
 
-export default function AxelIntro({ onOpen }: { onOpen: () => void }) {
+export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; onActive?: (on: boolean) => void }) {
   const path = usePathname() ?? "";
   const player = useRef<HTMLVideoElement>(null);
   const [show, setShow] = useState(false);
   const [ready, setReady] = useState(false);
+
+  const active = show && ready;
+  useEffect(() => {
+    onActive?.(active);
+    return () => onActive?.(false);
+  }, [active, onActive]);
 
   useEffect(() => {
     setShow(false);
@@ -72,7 +78,7 @@ export default function AxelIntro({ onOpen }: { onOpen: () => void }) {
   return (
     <div
       hidden={!ready}
-      className="fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.75rem)] right-2 z-50 w-[min(64vw,17rem,44dvh)] motion-reduce:hidden sm:right-3"
+      className="fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-2 z-50 w-[min(64vw,15rem,44dvh)] motion-reduce:hidden sm:bottom-3 sm:right-3"
     >
       <button type="button" onClick={onOpen} aria-label="Hi! I'm Axel 👋 How can I help you today? Open chat"
         className="block w-full rounded-3xl focus-visible:outline-brand">
