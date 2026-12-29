@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { BrakePadDepth } from "./BrakePadDepth";
 import { ChevronDown } from "lucide-react";
 import LoadingAnimation from "@/components/LoadingAnimation";
 import { createClient } from "@/lib/supabase/client";
@@ -163,7 +162,6 @@ function HeroVideo() {
   };
 
   return (
-    <>
     <div className="absolute inset-0 -z-20 overflow-hidden" aria-hidden="true">
       {clips.map((src, i) => (
         <div
@@ -189,8 +187,6 @@ function HeroVideo() {
         </div>
       ))}
     </div>
-    <BrakePadDepth videos={videos} phone={clips === HERO_CLIPS.phone} />
-    </>
   );
 }
 
@@ -563,7 +559,7 @@ export function Hero() {
   const activeStep = stepVals.findIndex((v) => !v);
 
   return (
-    <section id="vehicle-finder" className="relative isolate bg-ink">
+    <section id="vehicle-finder" className="relative isolate overflow-hidden bg-ink">
       {/* Search, VIN and vehicle-fitment lookups: fades in while loading, fades out when done */}
       <LoadingAnimation variant="page" show={pending} />
       {/* Background video */}
@@ -572,9 +568,7 @@ export function Hero() {
       {/* Dark overlay */}
       <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(8,8,8,0.96)_0%,rgba(8,8,8,0.82)_44%,rgba(8,8,8,0.44)_100%)]" />
       <div className="absolute inset-x-0 bottom-0 -z-10 h-48 bg-gradient-to-t from-black/70 to-transparent" />
-      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute -right-24 top-10 h-80 w-80 rounded-full bg-brand/20 blur-[100px]" />
-      </div>
+      <div className="absolute -right-24 top-10 -z-10 h-80 w-80 rounded-full bg-brand/20 blur-[100px]" />
 
       <div className="cm-container pb-10 pt-5 sm:pb-16 sm:pt-8 md:pb-24 md:pt-10">
         {/* Hero text */}
