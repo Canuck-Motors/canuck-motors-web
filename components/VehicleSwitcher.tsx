@@ -19,7 +19,7 @@ type Props = {
 };
 
 const select =
-  "w-full [color-scheme:light] [&>option]:bg-white [&>option]:text-ink appearance-none rounded-xl border-2 border-black/20 bg-white py-2.5 pl-3 pr-9 text-sm font-semibold text-ink outline-none transition hover:border-black/40 focus:border-brand/60 focus:ring-4 focus:ring-brand/10 disabled:cursor-not-allowed disabled:opacity-60";
+  "appearance-none rounded-full border border-white/15 bg-white/5 py-1.5 pl-3.5 pr-8 text-xs font-bold text-white/90 outline-none transition hover:bg-white/15 focus:border-white/50 disabled:cursor-not-allowed disabled:opacity-50 [&>option]:bg-white [&>option]:text-ink";
 
 // Supabase returns at most 1000 rows per request, so read every page.
 async function fetchAll(
@@ -35,25 +35,27 @@ async function fetchAll(
   return all;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ children }: { label?: string; children: React.ReactNode }) {
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-bold text-white/70">{label}</span>
-      <span className="relative block">
-        {children}
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/60" />
-      </span>
-    </label>
+    <span className="relative block">
+      {children}
+      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/70" />
+    </span>
   );
 }
 
 // "2017 Honda Civic 2L | L4 | 1996cc  3 compatible parts" as a drop-down that lets the
 // customer change the year, make, model, engine or trim without going back to the home page.
 export default function VehicleSwitcher({ initial, chips, count }: Props) {
+  // labels of the vehicle on screen, shown until the full lists have loaded
+  const label: Record<string, string> = {};
+  let at = 0;
+  (["year", "make", "model", "engine", "trim"] as const).forEach((k) => {
+    if (initial[k]) label[k] = chips[at++] ?? "";
+  });
   const supabase = useRef(createClient()).current;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [years, setYears] = useState<Year[]>([]);
@@ -61,7 +63,7 @@ export default function VehicleSwitcher({ initial, chips, count }: Props) {
   const [models, setModels] = useState<Model[]>([]);
   const [engines, setEngines] = useState<EngineGroup[]>([]);
   const [trims, setTrims] = useState<TrimGroup[]>([]);
-  const [sel, setSel] = useState<Sel>({ year: initial.year, make: initial.make, model: initial.model, engine: "", trim: "" });
+  const [sel, setSel] = useState<Sel>({ ...initial });
 
   const loaders = {
     makes: async (y: string): Promise<Make[]> => {
@@ -99,7 +101,7 @@ export default function VehicleSwitcher({ initial, chips, count }: Props) {
   };
 
   // Loads each list down the chain and keeps what the customer already picked when it still exists
-  async function cascade(want: Sel, from: "year" | "make" | "model" | "engine") {
+  async function cascade(want: Sel, from: "year" | "make" | "model" | "engine"): Promise<Sel> {
     setBusy(true);
     const next: Sel = { ...want };
     try {
@@ -124,15 +126,16 @@ export default function VehicleSwitcher({ initial, chips, count }: Props) {
       if (!tr.some((x) => x.slug === next.trim)) next.trim = "";
       setMakes(mk); setModels(md); setEngines(en); setTrims(tr);
       setSel(next);
+      return next;
     } finally {
       setBusy(false);
     }
   }
 
-  // First open: load the lists for the vehicle on screen
+  // Load the lists for the vehicle on screen
   const loadedOnce = useRef(false);
   useEffect(() => {
-    if (!open || loadedOnce.current) return;
+    if (loadedOnce.current) return;
     loadedOnce.current = true;
     (async () => {
       setBusy(true);
@@ -141,95 +144,75 @@ export default function VehicleSwitcher({ initial, chips, count }: Props) {
       await cascade({ ...initial }, "year");
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, []);
 
-  const go = () => {
+  const go = (want: Sel) => {
     const parts: string[] = [];
-    const y = years.find((x) => String(x.id) === sel.year)?.year;
-    const mk = makes.find((x) => String(x.id) === sel.make)?.slug;
-    const md = models.find((x) => String(x.id) === sel.model)?.slug;
-    for (const p of [y, mk, md, sel.engine || undefined, sel.trim || undefined]) {
+    const y = years.find((x) => String(x.id) === want.year)?.year;
+    const mk = makes.find((x) => String(x.id) === want.make)?.slug;
+    const md = models.find((x) => String(x.id) === want.model)?.slug;
+    for (const p of [y, mk, md, want.engine || undefined, want.trim || undefined]) {
       if (p === undefined || p === "") break;
       parts.push(String(p));
     }
-    if (!parts.length) return;
+    if (parts.length < 4) return; // wait until year, make, model and engine are chosen
     startTransition(() => {
       router.push(`/products/${parts.join("/")}`);
-      setOpen(false);
     });
   };
 
-  return (
-    <div className={`mt-6 max-w-full rounded-2xl border border-white/20 bg-white/10 transition-colors hover:border-white/40 ${open ? "w-full max-w-4xl" : "w-fit"}`}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="group inline-flex max-w-full flex-wrap items-center gap-2 px-3 py-2 text-left"
-      >
-        <span className="flex flex-wrap gap-2">
-          {chips.map((c) => (
-            <span key={c} className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-white/90">
-              {c}
-            </span>
-          ))}
-        </span>
-        <span className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-black text-white">
-          {count} compatible {count === 1 ? "part" : "parts"}
-        </span>
-        <span className="flex items-center gap-1 pl-1 text-xs font-bold text-white/80">
-          Change vehicle
-          <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
-        </span>
-      </button>
+  // Year, make and model changes reload the lists below them, then open the page once an engine is set
+  const change = async (want: Sel, from: "year" | "make" | "model" | "engine") => {
+    const next = await cascade(want, from);
+    go(next);
+  };
 
-      {open && (
-        <div className="border-t border-white/15 p-4">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <Field label="Year">
-              <select className={select} value={sel.year} disabled={busy} onChange={(e) => cascade({ ...sel, year: e.target.value }, "year")}>
-                <option value="">Select year</option>
-                {years.map((y) => <option key={y.id} value={y.id}>{y.year}</option>)}
-              </select>
-            </Field>
-            <Field label="Make">
-              <select className={select} value={sel.make} disabled={busy || !sel.year} onChange={(e) => cascade({ ...sel, make: e.target.value, model: "", engine: "", trim: "" }, "make")}>
-                <option value="">Select make</option>
-                {makes.map((m) => <option key={m.id} value={m.id}>{m.manufacturer_name}</option>)}
-              </select>
-            </Field>
-            <Field label="Model">
-              <select className={select} value={sel.model} disabled={busy || !sel.make} onChange={(e) => cascade({ ...sel, model: e.target.value, engine: "", trim: "" }, "model")}>
-                <option value="">Select model</option>
-                {models.map((m) => <option key={m.id} value={m.id}>{m.model_name}</option>)}
-              </select>
-            </Field>
-            <Field label="Engine">
-              <select className={select} value={sel.engine} disabled={busy || !sel.model} onChange={(e) => cascade({ ...sel, engine: e.target.value, trim: "" }, "engine")}>
-                <option value="">Select engine</option>
-                {engines.map((en) => <option key={en.key} value={en.slug}>{en.label}</option>)}
-              </select>
-            </Field>
-            <Field label="Trim">
-              <select className={select} value={sel.trim} disabled={busy || !sel.engine} onChange={(e) => setSel({ ...sel, trim: e.target.value })}>
-                <option value="">All trims</option>
-                {trims.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
-              </select>
-            </Field>
-          </div>
-          <div className="mt-4 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={go}
-              disabled={busy || pending || !sel.year}
-              className="rounded-full bg-brand px-6 py-2.5 text-sm font-black text-white transition hover:bg-brand/90 disabled:opacity-50"
-            >
-              {pending ? "Loading…" : "Show parts"}
-            </button>
-            {busy && <span className="text-xs font-semibold text-white/60">Loading options…</span>}
-          </div>
-        </div>
-      )}
+  const opt = (key: keyof Sel, list: { value: string; text: string }[]) =>
+    !list.some((o) => o.value === sel[key]) && sel[key] && label[key] ? (
+      <option value={sel[key]}>{label[key]}</option>
+    ) : null;
+
+  const dis = busy || pending;
+  return (
+    <div className={`mt-6 inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 ${pending ? "opacity-70" : ""}`}>
+      <Field>
+        <select aria-label="Year" className={select} value={sel.year} disabled={dis} onChange={(e) => change({ ...sel, year: e.target.value }, "year")}>
+          <option value="">Year</option>
+          {opt("year", years.map((y) => ({ value: String(y.id), text: String(y.year) })))}
+          {years.map((y) => <option key={y.id} value={y.id}>{y.year}</option>)}
+        </select>
+      </Field>
+      <Field>
+        <select aria-label="Make" className={select} value={sel.make} disabled={dis || !sel.year} onChange={(e) => change({ ...sel, make: e.target.value, model: "", engine: "", trim: "" }, "make")}>
+          <option value="">Make</option>
+          {opt("make", makes.map((m) => ({ value: String(m.id), text: m.manufacturer_name })))}
+          {makes.map((m) => <option key={m.id} value={m.id}>{m.manufacturer_name}</option>)}
+        </select>
+      </Field>
+      <Field>
+        <select aria-label="Model" className={select} value={sel.model} disabled={dis || !sel.make} onChange={(e) => change({ ...sel, model: e.target.value, engine: "", trim: "" }, "model")}>
+          <option value="">Model</option>
+          {opt("model", models.map((m) => ({ value: String(m.id), text: m.model_name })))}
+          {models.map((m) => <option key={m.id} value={m.id}>{m.model_name}</option>)}
+        </select>
+      </Field>
+      <Field>
+        <select aria-label="Engine" className={select} value={sel.engine} disabled={dis || !sel.model} onChange={(e) => change({ ...sel, engine: e.target.value, trim: "" }, "engine")}>
+          <option value="">Engine</option>
+          {opt("engine", engines.map((en) => ({ value: en.slug, text: en.label })))}
+          {engines.map((en) => <option key={en.key} value={en.slug}>{en.label}</option>)}
+        </select>
+      </Field>
+      <Field>
+        <select aria-label="Trim" className={select} value={sel.trim} disabled={dis || !sel.engine} onChange={(e) => { const next = { ...sel, trim: e.target.value }; setSel(next); go(next); }}>
+          <option value="">All trims</option>
+          {opt("trim", trims.map((t) => ({ value: t.slug, text: t.name })))}
+          {trims.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
+        </select>
+      </Field>
+      <span className="rounded-full bg-brand px-3.5 py-1.5 text-xs font-black text-white">
+        {count} compatible {count === 1 ? "part" : "parts"}
+      </span>
     </div>
   );
 }
