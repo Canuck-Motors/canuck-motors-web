@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { actions, kinds, type Kind, type Status } from "@/lib/warranty-model";
 
@@ -27,6 +27,12 @@ export default function WarrantyForm({
   const [next, setNext] = useState<Status | "">("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [failedFile, setFailedFile] = useState<Kind | null>(null);
+  const errorId = useId();
+  // File IDs expire after one hour. Keep passed files only for this form session.
+  const passed = useRef<Partial<Record<Kind, { id: string; until: number }>>>(
+    {},
+  );
   const [done, setDone] = useState(false);
   const files: Kind[] = adminStatus
     ? next === "inspection"
@@ -49,7 +55,9 @@ export default function WarrantyForm({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
-    const data = new FormData(e.currentTarget);
+    const formElement = e.currentTarget;
+    const data = new FormData(formElement);
+    let current: Kind | null = null;
     const context = {
       order,
       item: String(item),
@@ -60,20 +68,41 @@ export default function WarrantyForm({
     };
     async function post(form: FormData) {
       for (const [k, v] of Object.entries(context)) form.set(k, v);
-      const res = await fetch("/api/warranty", { method: "POST", body: form });
+      const res = await fetch("/api/warranty", {
+        method: "POST",
+        body: form,
+      }).catch(() => null);
+      if (!res)
+        throw Error(
+          "We lost the connection. Check your internet and try again.",
+        );
+      if (res.redirected)
+        throw Error("Please sign in again, then reopen this order.");
       if (res.status === 413) throw Error("Each file must be under 4 MB.");
-      const json = await res.json();
+      const json = await res.json().catch(() => null);
+      if (!json)
+        throw Error(
+          "We couldn’t finish this step. Please try again in a few minutes.",
+        );
       if (!res.ok) throw Error(json.error || "Please retry.");
       return json.id;
     }
     setError("");
+    setFailedFile(null);
     try {
       for (const k of files) {
+        current = k;
         const file = data.get(k);
         if (!(file instanceof File) || !file.size || file.size > 4000000)
           throw Error(kinds[k] + " must be under 4 MB.");
       }
       for (const k of files) {
+        current = k;
+        const existing = passed.current[k];
+        if (existing && existing.until > Date.now()) {
+          data.set(k, existing.id);
+          continue;
+        }
         setBusy(
           (adminStatus ? "Saving " : "Checking ") +
             kinds[k].toLowerCase() +
@@ -82,13 +111,23 @@ export default function WarrantyForm({
         const upload = new FormData();
         upload.set("file", data.get(k) as File);
         upload.set("kind", k);
-        data.set(k, await post(upload));
+        const id = await post(upload);
+        passed.current[k] = { id, until: Date.now() + 55 * 60000 };
+        data.set(k, id);
       }
+      current = null;
       setBusy("Saving…");
       await post(data);
       setDone(true);
       router.refresh();
     } catch (err) {
+      if (!current) passed.current = {};
+      setFailedFile(current);
+      if (current) {
+        const input = formElement.elements.namedItem(current);
+        if (input instanceof HTMLInputElement)
+          requestAnimationFrame(() => input.focus());
+      }
       setError(err instanceof Error ? err.message : "Please try again.");
     } finally {
       setBusy("");
@@ -232,22 +271,54 @@ export default function WarrantyForm({
           </>
         )}
         {files.map((k) => (
-          <label key={k} className="block">
-            {kinds[k]}
-            <input
-              required
-              name={k}
-              type="file"
-              accept={
-                k === "label"
-                  ? "application/pdf"
-                  : k === "video"
-                    ? "video/mp4,video/quicktime"
-                    : "image/jpeg,image/png"
-              }
-              className="mt-2 block w-full rounded-xl border border-dashed border-zinc-300 p-3 text-xs font-normal file:mr-3 file:rounded-full file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-semibold"
-            />
-          </label>
+          <div key={k}>
+            <label className="block">
+              {kinds[k]}
+              <input
+                required
+                name={k}
+                type="file"
+                aria-invalid={failedFile === k}
+                aria-describedby={failedFile === k ? errorId : undefined}
+                onChange={() => {
+                  delete passed.current[k];
+                  if (failedFile === k) {
+                    setFailedFile(null);
+                    setError("");
+                  }
+                }}
+                accept={
+                  k === "label"
+                    ? "application/pdf"
+                    : k === "video"
+                      ? "video/mp4,video/quicktime"
+                      : "image/jpeg,image/png"
+                }
+                className="mt-2 block w-full rounded-xl border border-dashed aria-invalid:border-red-500 border-zinc-300 p-3 text-xs font-normal file:mr-3 file:rounded-full file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-semibold"
+              />
+            </label>
+            {failedFile === k && (
+              <div
+                id={errorId}
+                role="alert"
+                className="mt-2 rounded-xl bg-red-50 p-3 text-sm font-normal text-red-900"
+              >
+                <p>{error}</p>
+                {!adminStatus && (
+                  <p className="mt-1">
+                    Need help?{" "}
+                    <a
+                      href="tel:+16044450147"
+                      className="font-semibold underline"
+                    >
+                      Call 604-445-0147
+                    </a>
+                    .
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         ))}
         {!adminStatus && (
           <label className="flex items-start gap-2 font-normal">
@@ -270,7 +341,7 @@ export default function WarrantyForm({
           </label>
         )}
       </fieldset>
-      {error && (
+      {error && !failedFile && (
         <p
           role="alert"
           className="rounded-xl bg-red-50 p-3 text-sm text-red-900"
