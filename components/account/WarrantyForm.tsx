@@ -1,4 +1,5 @@
 "use client";
+import WarrantyProgress from "@/components/account/WarrantyProgress";
 import {
   useEffect,
   useId,
@@ -145,6 +146,7 @@ export default function WarrantyForm({
   const router = useRouter();
   const [next, setNext] = useState<Status | "">("");
   const [busy, setBusy] = useState("");
+  const [stage, setStage] = useState(0);
   const [error, setError] = useState("");
   const [failedFile, setFailedFile] = useState<Kind | null>(null);
   const errorId = useId();
@@ -356,6 +358,7 @@ export default function WarrantyForm({
       }
       for (const k of files) {
         current = k;
+        setStage(files.indexOf(k));
         const existing = passed.current[k];
         if (existing && existing.until > Date.now()) {
           data.set(k, existing.id);
@@ -403,6 +406,7 @@ export default function WarrantyForm({
         data.set(k, id);
       }
       current = null;
+      setStage(files.length);
       setBusy("Saving…");
       await post(data);
       setDone(true);
@@ -816,6 +820,16 @@ export default function WarrantyForm({
                 ? "Submit warranty claim"
                 : "Register this part")}
         </button>
+        {busy && (
+          <WarrantyProgress
+            stage={stage}
+            message={busy}
+            steps={[
+              ...files.map((k) => "Checking " + kinds[k].toLowerCase()),
+              adminStatus ? "Saving update and sending emails" : ticket ? "Saving your claim" : "Saving your registration",
+            ]}
+          />
+        )}
         {busy && (
           <p className="mt-2 text-sm font-normal text-zinc-600" role="status">
             Please keep this page open. Large videos can take a little while.

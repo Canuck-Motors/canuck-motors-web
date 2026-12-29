@@ -857,3 +857,21 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     font-size: 16px !important;
   }
 }
+
+/* Warranty processing overlay */
+@keyframes cm-wp-spin { to { transform: rotate(360deg); } }
+@keyframes cm-wp-pulse { 0% { transform: scale(0.7); opacity: 0.9; } 100% { transform: scale(1.25); opacity: 0; } }
+@keyframes cm-wp-pop { from { transform: scale(0.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes cm-wp-draw { 0%, 25% { stroke-dashoffset: 12; } 60%, 100% { stroke-dashoffset: 0; } }
+@keyframes cm-wp-blink { 50% { box-shadow: 0 0 0 6px hsl(var(--brand) / 0.18); } }
+@keyframes cm-wp-shimmer { to { background-position: -200% 0; } }
+.cm-wp-card { animation: cm-wp-pop 0.25s ease-out; }
+.cm-wp-ring { background: conic-gradient(from 0deg, transparent 0 55%, hsl(var(--brand)) 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); animation: cm-wp-spin 1.1s linear infinite; }
+.cm-wp-pulse { animation: cm-wp-pulse 1.8s ease-out infinite; }
+.cm-wp-pulse-2 { animation-delay: 0.9s; }
+.cm-wp-check { stroke-dasharray: 12; animation: cm-wp-draw 1.6s ease-in-out infinite; }
+.cm-wp-dot { animation: cm-wp-blink 1.2s ease-in-out infinite; }
+.cm-wp-bar { background-image: linear-gradient(90deg, hsl(var(--brand)) 0%, hsl(14 100% 62%) 50%, hsl(var(--brand)) 100%); background-size: 200% 100%; animation: cm-wp-shimmer 1.4s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .cm-wp-ring, .cm-wp-pulse, .cm-wp-check, .cm-wp-dot, .cm-wp-bar, .cm-wp-card { animation: none; }
+}
