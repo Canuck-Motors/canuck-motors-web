@@ -160,12 +160,12 @@ export default function VehicleSwitcher({ initial, chips, count }: Props) {
   };
 
   return (
-    <div className="mt-6">
+    <div className={`mt-6 max-w-full rounded-2xl border border-white/20 bg-white/10 transition-colors hover:border-white/40 ${open ? "w-full max-w-4xl" : "w-fit"}`}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="group inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-left transition hover:border-white/40 hover:bg-white/15"
+        className="group inline-flex max-w-full flex-wrap items-center gap-2 px-3 py-2 text-left"
       >
         <span className="flex flex-wrap gap-2">
           {chips.map((c) => (
@@ -184,7 +184,7 @@ export default function VehicleSwitcher({ initial, chips, count }: Props) {
       </button>
 
       {open && (
-        <div className="mt-3 max-w-4xl rounded-2xl border border-white/15 bg-white/5 p-4 backdrop-blur">
+        <div className="border-t border-white/15 p-4">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <Field label="Year">
               <select className={select} value={sel.year} disabled={busy} onChange={(e) => cascade({ ...sel, year: e.target.value }, "year")}>
