@@ -41,3 +41,36 @@ test("inspection never rejects or skips receiving the part", () => {
   assert.deepEqual(Object.keys(actions.received), ["approved"]);
   assert.deepEqual(Object.keys(actions.approved), ["shipped"]);
 });
+
+test("only a scored AI detection asks for an original recording", () => {
+  assert.throws(
+    () =>
+      screenScore(
+        {
+          status: "success",
+          data: { frames: [{ type: { ai_generated: 0.95 } }] },
+        },
+        true,
+      ),
+    /video may be AI-generated/,
+  );
+  assert.throws(
+    () => screenScore({ status: "success", data: { frames: [] } }, true),
+    /couldn’t check your video/,
+  );
+  assert.throws(
+    () =>
+      screenScore({ status: "success", type: { ai_generated: 0.9 } }, false),
+    /photo may be AI-generated/,
+  );
+});
+test("provider failures do not accuse a customer of using AI", async (t) => {
+  const { screen } = await import("../lib/warranty-screen.ts");
+  const file = new File(["mock"], "camera.mp4", { type: "video/mp4" });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response("Unavailable", { status: 503 }),
+  );
+  await assert.rejects(screen(file, true), /couldn’t check your video/);
+});
