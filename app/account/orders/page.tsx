@@ -98,7 +98,7 @@ export default async function AccountOrdersPage() {
                       </span>
                     </div>
                     {left > 0 && (
-                      <span className="text-xs font-semibold text-brand">
+                      <span className="mt-1.5 text-xs font-semibold text-emerald-600">
                         {timeLeft(left)} left to register warranty
                       </span>
                     )}
