@@ -1,5 +1,6 @@
 "use client";
 
+import AxelIntro from "./AxelIntro";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -136,8 +137,15 @@ export default function ChatLauncher() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  const launch = () => {
+    boxRef.current?.querySelector<HTMLElement>(".cm-window")?.getAnimations().forEach((x) => x.cancel());
+    setStarted(true);
+    setOpen(true);
+  };
+
   return (
     <>
+      {!started && !open && !hasChat && <AxelIntro onOpen={launch} />}
       {(open || started) && who && (
         <div ref={boxRef} className={open ? "" : "hidden"}>
           <ChatWindow key={who} storeKey={`${PREFIX}${who}`} name={firstName} signedIn={who !== "guest"} onClose={minimize} />
@@ -146,12 +154,7 @@ export default function ChatLauncher() {
       {!open && (
         <button
           type="button"
-          onClick={() => {
-            // clear the leftover minimize animation so the window shows normally
-            boxRef.current?.querySelector<HTMLElement>(".cm-window")?.getAnimations().forEach((x) => x.cancel());
-            setStarted(true);
-            setOpen(true);
-          }}
+          onClick={launch}
           aria-label="Chat with Axel, our parts assistant"
           onAnimationEnd={() => setBounce(false)}
           className={`group fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-14 sm:bottom-5 sm:right-5 items-center gap-2 rounded-full pl-3.5 pr-5 shadow-xl transition hover:scale-105 ${
