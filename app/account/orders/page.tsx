@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { grandTotal } from "@/lib/order-totals";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 export const instant = false;
@@ -11,7 +12,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+const WINDOW = 7 * 86400000;
+const day = (t: number) =>
+  new Date(t).toLocaleDateString("en-CA", { dateStyle: "medium", timeZone: "America/Vancouver" });
+
 export default async function AccountOrdersPage() {
+  await connection();
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
 
@@ -31,7 +37,7 @@ export default async function AccountOrdersPage() {
 
   const { data: orders, error } = await supabase
     .from("orders")
-    .select("id, order_number, status, payment_status, total_amount, delivery_fee, sales_tax, currency, created_on, placed_on")
+    .select("id, order_number, status, payment_status, total_amount, delivery_fee, sales_tax, currency, created_on, placed_on, fulfillment_status, delivered_on")
     .eq("user_id", profile.id)
     .order("created_on", { ascending: false });
 
@@ -61,7 +67,15 @@ export default async function AccountOrdersPage() {
               </p>
             </div>
           ) : (
-            (orders ?? []).map((order) => (
+            (orders ?? []).map((order) => {
+              const delivered =
+                order.fulfillment_status === "delivered" && order.delivered_on
+                  ? new Date(order.delivered_on).getTime()
+                  : 0;
+              const ends = delivered + WINDOW;
+              const left = Math.ceil((ends - Date.now()) / 86400000);
+              const open = delivered > 0 && left > 0;
+              return (
               <Link
                 key={order.id}
                 href={`/account/orders/${order.id}`}
@@ -83,8 +97,54 @@ export default async function AccountOrdersPage() {
                     </span>
                   </div>
                 </div>
+                {delivered > 0 && (
+                  <ol
+                    className="mt-5 grid grid-cols-3 gap-2 border-t border-black/5 pt-4 text-xs"
+                    aria-label="Warranty registration timeline"
+                  >
+                    {[
+                      ["Delivered", day(delivered), "done"],
+                      [
+                        open ? "Warranty registration open" : "Warranty registration",
+                        open
+                          ? left === 1
+                            ? "Last day to register"
+                            : left + " days left"
+                          : "Closed " + day(ends),
+                        open ? "open" : "closed",
+                      ],
+                      ["Registration ends", day(ends), open ? "todo" : "done"],
+                    ].map(([title, detail, state]) => (
+                      <li key={title} className="min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className={`mb-2 block h-1.5 rounded-full ${
+                            state === "done"
+                              ? "bg-emerald-500"
+                              : state === "open"
+                                ? "bg-brand"
+                                : state === "closed"
+                                  ? "bg-zinc-300"
+                                  : "bg-zinc-200"
+                          }`}
+                        />
+                        <p className="font-bold text-ink">{title}</p>
+                        <p
+                          className={
+                            state === "open"
+                              ? "font-semibold text-brand"
+                              : "text-muted-foreground"
+                          }
+                        >
+                          {detail}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </Link>
-            ))
+              );
+            })
           )}
         </div>
       </div>
