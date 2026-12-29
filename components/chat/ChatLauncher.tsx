@@ -163,13 +163,16 @@ export default function ChatLauncher() {
           <ChatWindow key={who} storeKey={`${PREFIX}${who}`} name={firstName} signedIn={who !== "guest"} onClose={minimize} />
         </div>
       )}
-      {!open && !introOn && (
+      {!open && (
         <button
           type="button"
+          data-axel-launcher
+          aria-hidden={introOn || undefined}
+          tabIndex={introOn ? -1 : undefined}
           onClick={launch}
           aria-label="Chat with Axel, our parts assistant"
           onAnimationEnd={() => { setBounce(false); setGenie(false); }}
-          className={`group fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-14 sm:bottom-5 sm:right-5 items-center gap-2 rounded-full pl-3.5 pr-5 shadow-xl transition hover:scale-105 ${genie ? "cm-genie-in " : ""}${
+          className={`group fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-14 sm:bottom-5 sm:right-5 items-center gap-2 rounded-full pl-3.5 pr-5 shadow-xl transition hover:scale-105 ${introOn ? "pointer-events-none opacity-0 " : ""}${genie ? "cm-genie-in " : ""}${
             hasChat
               ? "border-2 border-brand bg-white text-brand hover:bg-brand-tint"
               : "bg-brand text-white hover:bg-brand-dark"

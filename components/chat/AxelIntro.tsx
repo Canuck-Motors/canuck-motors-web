@@ -12,14 +12,25 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
   const [ready, setReady] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const leaveTimer = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
   const close = () => {
     if (leaveTimer.current) return;
+    const el = box.current;
+    const btn = document.querySelector("[data-axel-launcher]");
+    if (el && btn) {
+      const a = el.getBoundingClientRect();
+      const b = btn.getBoundingClientRect();
+      el.style.setProperty("--gx", b.left + b.width / 2 - (a.left + a.width / 2) + "px");
+      el.style.setProperty("--gy", b.top + b.height / 2 - (a.top + a.height / 2) + "px");
+      el.style.setProperty("--gsx", String(Math.max(0.05, (b.width / a.width) * 0.6)));
+      el.style.setProperty("--gsy", String(Math.max(0.05, (b.height / a.height) * 0.6)));
+    }
     setLeaving(true);
     leaveTimer.current = window.setTimeout(() => {
       leaveTimer.current = 0;
       setShow(false);
       setLeaving(false);
-    }, 480);
+    }, 620);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -92,6 +103,7 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
   if (!show) return null;
   return (
     <div
+      ref={box}
       hidden={!ready}
       className={`fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-2 z-50 w-[min(64vw,15rem,44dvh)] motion-reduce:hidden sm:bottom-3 sm:right-3 ${leaving ? "cm-genie-out" : ""}`}
     >
