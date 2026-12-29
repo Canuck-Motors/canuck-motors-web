@@ -40,7 +40,10 @@ export default function WarrantySummary({
       </div>
       {r.issue && <p className="whitespace-pre-line break-words">{r.issue}</p>}
       {r.note && <p>Team update · {r.note}</p>}
-      {r.inbound && <p>Express return · {r.inbound}</p>}
+      {r.inbound && <p>
+          {r.inbound.startsWith("WTY-") ? "Claim reference" : "Return tracking"} ·{" "}
+          {r.inbound}
+        </p>}
       {r.status === "inspection" && (
         <a
           className="inline-block font-bold text-brand underline"
@@ -54,7 +57,7 @@ export default function WarrantySummary({
           Download inspection label (PDF)
         </a>
       )}
-      {r.outbound && <p>Express replacement · {r.outbound}</p>}
+      {r.outbound && <p>Replacement tracking · {r.outbound}</p>}
     </div>
   );
 }
