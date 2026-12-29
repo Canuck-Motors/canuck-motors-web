@@ -35,6 +35,7 @@ export default function LoginPage() {
       return;
     }
 
+    try { sessionStorage.removeItem("cm-axel-intro-v1"); } catch {}
     window.location.assign("/");
   };
 
