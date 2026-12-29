@@ -130,3 +130,27 @@ export function validTicket(token: string, user: string, id: string) {
     input = Buffer.from(token);
   return expected.length === input.length && timingSafeEqual(input, expected);
 }
+
+// Warranty steps for an order, for the customer's order timeline.
+export async function warrantyHistory(orderId: string) {
+  const { data, error } = await createAdminClient()
+    .from("warranties")
+    .select(
+      "unit,order_items(product_name),warranty_events(id,status,created_at)",
+    )
+    .eq("order_id", orderId);
+  if (error) throw error;
+  return (data ?? []).flatMap((w) => {
+    const item = (Array.isArray(w.order_items) ? w.order_items[0] : w.order_items) as
+      | { product_name: string }
+      | null;
+    return (w.warranty_events ?? []).map(
+      (e: { id: string; status: string; created_at: string }) => ({
+        id: e.id,
+        status: e.status,
+        at: e.created_at,
+        part: (item?.product_name ?? "Part") + " · Unit " + w.unit,
+      }),
+    );
+  });
+}

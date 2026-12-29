@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import WarrantyWindow from "@/components/account/WarrantyWindow";
-import { enabled as warrantyEnabled, localWarrantyPreview, orderInfo } from "@/lib/warranty";
+import { enabled as warrantyEnabled, localWarrantyPreview, orderInfo, warrantyHistory } from "@/lib/warranty";
+import { stages as warrantyStages, type Status as WarrantyStatus } from "@/lib/warranty-model";
 import type { Metadata } from "next";
 import { grandTotal, storedTaxLines } from "@/lib/order-totals";
 import UberTracking from "@/components/uber/UberTracking";
@@ -421,6 +422,21 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
         returnLabel,
         returnItemCount,
         returnItemLabels,
+      });
+    }
+  }
+
+  if (localWarrantyPreview || warrantyEnabled()) {
+    for (const e of await warrantyHistory(order.id).catch(() => [])) {
+      const stage = warrantyStages[e.status as WarrantyStatus];
+      if (!stage) continue;
+      timeline.push({
+        key: `warranty-${e.id}`,
+        // Reuse the existing colours: finished steps green, the rest brand red.
+        status: ["completed", "received"].includes(e.status) ? "delivered" : "warranty",
+        title: "Warranty · " + stage[0],
+        detail: e.part,
+        at: e.at,
       });
     }
   }
