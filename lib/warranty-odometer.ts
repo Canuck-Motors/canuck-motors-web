@@ -38,6 +38,7 @@ export async function readOdometer(image: Buffer): Promise<OdometerReading> {
       ],
     });
     const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+    console.log("[odometer] model reply:", text.slice(0, 200));
     const m = text.match(/\{[\s\S]*\}/);
     const j = m ? JSON.parse(m[0]) : null;
     const value = Number(j?.value);
@@ -46,7 +47,7 @@ export async function readOdometer(image: Buffer): Promise<OdometerReading> {
     const km = j.unit === "mi" ? Math.round(value * 1.609344) : Math.round(value);
     return { ok: true, km };
   } catch (e) {
-    console.warn("Odometer read failed", e instanceof Error ? e.name : "unknown");
+    console.warn("Odometer read failed", e instanceof Error ? e.name + ": " + e.message.slice(0, 300) : "unknown");
     return { ok: false, reason: "unavailable" };
   }
 }
