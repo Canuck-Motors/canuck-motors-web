@@ -1,3 +1,4 @@
+import { enabled as warrantyEnabled } from "@/lib/warranty";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -75,6 +76,9 @@ export default function WarrantyReturnsExchangesPage() {
           </Section>
 
           <Section title="Warranty">
+            {warrantyEnabled() && (
+              <p>In <Link href="/account/orders" className="font-bold text-brand underline">My orders</Link>, register each part within seven days of delivery with vehicle details and an odometer photo. Open the registered part later to file a claim with fresh odometer and part photos and a short video. Sightengine screens original captures for possible AI generation. Contact us if you cannot submit. If a physical inspection is needed, we provide prepaid express postage. We cover express shipping for approved replacements.</p>
+            )}
             <p>
               Warranty coverage depends on the product and any applicable manufacturer warranty.
               Warranty duration and coverage can therefore vary by part.

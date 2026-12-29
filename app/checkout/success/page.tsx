@@ -1,3 +1,5 @@
+import { enabled as warrantyEnabled } from "@/lib/warranty";
+import { prompt as warrantyPrompt } from "@/lib/warranty-model";
 import type { Metadata } from "next";
 import { recordStripeTax } from "@/lib/stripe-tax";
 import { grandTotal, storedTaxLines } from "@/lib/order-totals";
@@ -350,6 +352,8 @@ export default async function CheckoutSuccessPage({
               </dl>
             </div>
           )}
+
+          {paid && order && warrantyEnabled() && <p className="mt-6 rounded-2xl bg-zinc-50 p-4 text-sm text-ink"><strong>Product warranty</strong> · {warrantyPrompt}</p>}
 
           <div className={`mt-9 flex flex-wrap justify-center gap-3 ${paid ? "cm-rise cm-rise-6" : ""}`}>
             {order ? (

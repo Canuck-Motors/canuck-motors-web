@@ -1,3 +1,4 @@
+import { carrierInvitation } from "@/lib/warranty-mail";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type FulfillmentResult = {
@@ -903,7 +904,10 @@ export async function syncAmazonMcfPackageTracking(limit = 50) {
         },
       });
 
-      if (allDelivered && previousStatus !== "delivered") delivered += 1;
+      if (allDelivered && previousStatus !== "delivered") {
+        delivered += 1;
+        await carrierInvitation(order.id).catch(() => console.error("Delivery reminder pending"));
+      }
       synced += 1;
     } catch (caught) {
       failed += 1;

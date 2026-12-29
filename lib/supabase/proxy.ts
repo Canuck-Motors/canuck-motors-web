@@ -85,6 +85,10 @@ const isPublic =
 if (!user && !isPublic) {
   const url = request.nextUrl.clone();
   url.pathname = "/login";
+  if (/^\/account\/orders\/[0-9a-f-]{36}\/warranty$/i.test(path)) {
+    url.search = "";
+    url.searchParams.set("next", path);
+  }
   return NextResponse.redirect(url);
 }
 

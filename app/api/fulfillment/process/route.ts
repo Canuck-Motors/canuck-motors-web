@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { warrantyMaintenance } from "@/lib/warranty-mail";
+import { after, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   routeEligiblePaidOrders,
@@ -17,6 +18,7 @@ async function handleFulfillmentProcess(request: Request) {
   }
 
   try {
+    after(warrantyMaintenance);
     const routed = await routeEligiblePaidOrders(100);
     const queued = await processFulfillmentQueue(25);
     const outbound = await syncAmazonMcfOrders(50);

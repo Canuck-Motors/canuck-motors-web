@@ -1,5 +1,6 @@
+import { carrierInvitation } from "@/lib/warranty-mail";
 import crypto from "node:crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 function safeEqual(a: string, b: string) {
@@ -121,5 +122,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Tracking update failed" }, { status: 500 });
   }
 
+  if (status === "delivered") after(() => carrierInvitation(String(payload.order_id)));
   return NextResponse.json({ received: true });
 }

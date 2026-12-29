@@ -1,3 +1,5 @@
+import WarrantyWindow from "@/components/account/WarrantyWindow";
+import { enabled as warrantyEnabled, orderInfo } from "@/lib/warranty";
 import type { Metadata } from "next";
 import { grandTotal, storedTaxLines } from "@/lib/order-totals";
 import UberTracking from "@/components/uber/UberTracking";
@@ -203,6 +205,9 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
   };
 
+  const warranty = warrantyEnabled()
+    ? await orderInfo(order.id, authData.user.id).catch(() => null)
+    : null;
   const now = Date.now();
   // Orders marked delivered before a window was stored get 30 days from the delivery date.
   const returnDeadline = order.return_window_ends_on
@@ -465,6 +470,21 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
             )}
 
             {order.delivery_method === "uber" && order.fulfillment_status !== "delivered" && <UberTracking orderId={order.id} />}
+
+            {warranty?.eligible && (warranty.invite || warranty.units.some(u => u.record) || !order.delivered_on) && (
+              <section className="mt-5 rounded-2xl border border-zinc-200 bg-white p-5">
+                <h2 className="font-bold text-ink">Product warranty</h2>
+                {!order.delivered_on ? (
+                  <p className="mt-1 text-sm text-zinc-600">Register here within seven days of delivery. Have your vehicle details and an odometer photo ready.</p>
+                ) : (
+                  <WarrantyWindow deadline={warranty.invite ? warranty.delivered + 604800000 : 0}>
+                  <Link href={`/account/orders/${order.id}/warranty`} className="mt-2 inline-block font-bold text-brand hover:underline">
+                    {warranty.invite ? "Register or manage warranty" : "View warranty and claims"} →
+                  </Link>
+                  </WarrantyWindow>
+                )}
+              </section>
+            )}
 
             <section className="mt-8 rounded-[26px] border border-black/5 bg-white p-6 shadow-[0_14px_40px_rgba(0,0,0,0.06)]">
               <div className="flex flex-wrap items-start justify-between gap-4">

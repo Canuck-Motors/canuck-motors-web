@@ -1,5 +1,6 @@
+import { carrierInvitation } from "@/lib/warranty-mail";
 import crypto from "node:crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Uber sends delivery status and courier location here (event.delivery_status, event.courier_update).
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
       },
     };
     if (status && map[status]) await admin.from("orders").update(map[status]).eq("id", order.id);
+    if (status === "delivered") after(() => carrierInvitation(order.id));
   }
 
   return NextResponse.json({ ok: true });

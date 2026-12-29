@@ -35,8 +35,8 @@ export default function LoginPage() {
       return;
     }
 
-    // Full page load starts with a clean server session, then everyone lands on the home page.
-    window.location.assign("/");
+    const next = new URLSearchParams(window.location.search).get("next") || "";
+    window.location.assign(/^\/account\/orders\/[0-9a-f-]{36}\/warranty$/i.test(next) ? next : "/");
   };
 
   return (

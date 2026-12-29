@@ -1,3 +1,4 @@
+import { invitation } from "@/lib/warranty";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isEmailConfigured, sendAppEmail, type Department } from "@/lib/email";
 import { brandedEmail, siteUrl } from "@/lib/email-template";
@@ -62,10 +63,14 @@ export async function emailOrderEvent(orderId: string, kind: OrderEmailKind, opt
     const rows: [string, string][] = [["Order", number]];
     if (opts.amount && opts.amount > 0) rows.push(["Refund amount", `$${opts.amount.toFixed(2)} CAD`]);
 
+    const deadline = kind === "delivered" ? await invitation(orderId) : null;
+    const warrantyUrl = siteUrl() + "/account/orders/" + orderId + "/warranty";
+    const reminder = "Register each remaining part by " + deadline + ". Have your vehicle details and odometer photo ready.";
     const text = [
       `Hi ${name},`,
       `${c.intro(number).charAt(0).toUpperCase()}${c.intro(number).slice(1)}`,
       rows.map(([k, v]) => `${k}: ${v}`).join("\n"),
+      ...(deadline ? [reminder, warrantyUrl] : []),
       c.note,
       "Questions? Reply to this email or call 604-445-0147.",
       "Canuck Motors",
@@ -77,12 +82,17 @@ export async function emailOrderEvent(orderId: string, kind: OrderEmailKind, opt
       blocks: [
         { type: "text", text: `Hi ${name}, ${c.intro(number)}` },
         { type: "rows", rows },
+        ...(deadline ? [
+          { type: "text" as const, text: reminder },
+          { type: "button" as const, label: "Register warranty", url: warrantyUrl },
+        ] : []),
         { type: "button", label: "View your order", url: `${siteUrl()}/order-link/${orderId}` },
         { type: "note", text: `${c.note}\nQuestions? Reply to this email or call 604-445-0147.` },
       ],
     });
 
     await sendAppEmail({ department: c.department, to, subject: c.subject(number), text, html });
+    if (deadline) await createAdminClient().from("warranty_deliveries").update({ invited_at: new Date().toISOString() }).eq("order_id", orderId);
     return `Customer emailed at ${to}.`;
   } catch (error) {
     console.error("Order email failed:", error);

@@ -1,3 +1,5 @@
+import { enabled as warrantyEnabled } from "@/lib/warranty";
+import { prompt as warrantyPrompt } from "@/lib/warranty-model";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { grandTotal, storedTaxLines } from "@/lib/order-totals";
 import { isEmailConfigured, sendAppEmail } from "@/lib/email";
@@ -60,6 +62,7 @@ export async function sendOrderConfirmation(orderId: string): Promise<void> {
       rows.map(([k, v]) => `${k}: ${v}`).join("\n"),
       addr.length ? `Shipping to:\n${addr.join("\n")}` : "",
       `Invoice and receipt (log in to view or save as PDF): ${invoiceUrl}`,
+      warrantyEnabled() ? warrantyPrompt : "",
       "We will email you again with tracking as soon as it ships. Questions? Reply to this email or call 604-445-0147.",
       "Canuck Motors",
     ]
@@ -82,6 +85,7 @@ export async function sendOrderConfirmation(orderId: string): Promise<void> {
         { type: "rows", rows, strongLast: true },
         ...(addr.length ? [{ type: "box" as const, title: "Shipping to", lines: addr }] : []),
         { type: "button", label: "View invoice / download PDF", url: invoiceUrl, dark: true },
+        ...(warrantyEnabled() ? [{ type: "note" as const, text: warrantyPrompt }] : []),
         { type: "note", text: "We will email you again with tracking as soon as it ships." },
       ],
     });

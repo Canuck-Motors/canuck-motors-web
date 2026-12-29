@@ -12,6 +12,7 @@ import {
   Route,
   ImageIcon,
   RotateCcw,
+  ShieldCheck,
   Tags,
   UploadCloud,
   Users,
@@ -44,6 +45,7 @@ export function AdminNavLinks({
   const links: NavItem[] = showStripe
     ? [
         ...baseLinks,
+        { href: "/admin/warranties", label: "Warranties", icon: ShieldCheck },
         { href: "/admin/users", label: "Users", icon: Users },
         { href: "/admin/blog", label: "Blog", icon: Newspaper },
         { href: "/admin/navigation", label: "Top menu", icon: PanelTop },

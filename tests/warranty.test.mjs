@@ -1,0 +1,43 @@
+// Run with Node 24: node --test tests/warranty.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { openWindow, week, actions } from "../lib/warranty-model.ts";
+import { screenScore } from "../lib/warranty-screen.ts";
+
+test("registration is open for exactly 168 hours, including across DST", () => {
+  const start = Date.parse("2026-03-07T11:30:00-05:00");
+  assert.equal(week, 604800000);
+  assert.equal(openWindow(start, start - 1), false);
+  assert.equal(openWindow(start, start), true);
+  assert.equal(openWindow(start, start + week - 1), true);
+  assert.equal(openWindow(start, start + week), false);
+  assert.equal(openWindow(NaN, start), false);
+});
+test("fail closed on missing scores, errors and flagged frames", () => {
+  const frame = (n) => ({ type: { ai_generated: n } });
+  const response = (...scores) => ({
+    status: "success",
+    data: { frames: scores.map(frame) },
+  });
+  assert.equal(screenScore({ status: "success", ...frame(0.05) }, false), 0.05);
+  assert.equal(screenScore(response(0.1, 0.2), true), 0.2);
+  for (const bad of [
+    response(),
+    response(0.1, 0.5),
+    response(0.1, null),
+    response(-1),
+    response(0.2, NaN),
+    response("0.2"),
+    { status: "failure" },
+  ])
+    assert.throws(() => screenScore(bad, true));
+  assert.throws(() =>
+    screenScore({ status: "success", ...frame(0.85) }, false),
+  );
+});
+test("inspection never rejects or skips receiving the part", () => {
+  assert.deepEqual(Object.keys(actions.submitted), ["approved", "inspection"]);
+  assert.deepEqual(Object.keys(actions.inspection), ["received"]);
+  assert.deepEqual(Object.keys(actions.received), ["approved"]);
+  assert.deepEqual(Object.keys(actions.approved), ["shipped"]);
+});
