@@ -4,14 +4,20 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { openWindow, week } from "./warranty-model";
 
 export const bucket = "warranty-private";
+export const localWarrantyPreview = process.env.NODE_ENV === "development" && !process.env.VERCEL;
+
+export function warrantySetupIssues() {
+  const issues: string[] = [];
+  if (process.env.WARRANTY_ENABLED !== "true") issues.push("Set WARRANTY_ENABLED=true");
+  if (!process.env.SIGHTENGINE_API_USER?.trim()) issues.push("Add SIGHTENGINE_API_USER");
+  if (!process.env.SIGHTENGINE_API_SECRET?.trim()) issues.push("Add SIGHTENGINE_API_SECRET");
+  if ((process.env.WARRANTY_LINK_SECRET?.trim().length ?? 0) < 32)
+    issues.push("Set WARRANTY_LINK_SECRET to at least 32 characters");
+  return issues;
+}
+
 export function enabled() {
-  return Boolean(
-    process.env.WARRANTY_ENABLED === "true" &&
-    process.env.SIGHTENGINE_API_USER &&
-    process.env.SIGHTENGINE_API_SECRET &&
-    process.env.WARRANTY_LINK_SECRET &&
-    process.env.WARRANTY_LINK_SECRET.length >= 32,
-  );
+  return warrantySetupIssues().length === 0;
 }
 export async function actor(admin = false) {
   const client = await createClient();
@@ -123,4 +129,28 @@ export function validTicket(token: string, user: string, id: string) {
   const expected = Buffer.from(claimTicket(user, id, expiry)),
     input = Buffer.from(token);
   return expected.length === input.length && timingSafeEqual(input, expected);
+}
+
+// Warranty steps for an order, for the customer's order timeline.
+export async function warrantyHistory(orderId: string) {
+  const { data, error } = await createAdminClient()
+    .from("warranties")
+    .select(
+      "unit,order_items(product_name),warranty_events(id,status,created_at)",
+    )
+    .eq("order_id", orderId);
+  if (error) throw error;
+  return (data ?? []).flatMap((w) => {
+    const item = (Array.isArray(w.order_items) ? w.order_items[0] : w.order_items) as
+      | { product_name: string }
+      | null;
+    return (w.warranty_events ?? []).map(
+      (e: { id: string; status: string; created_at: string }) => ({
+        id: e.id,
+        status: e.status,
+        at: e.created_at,
+        part: (item?.product_name ?? "Part") + " · Unit " + w.unit,
+      }),
+    );
+  });
 }

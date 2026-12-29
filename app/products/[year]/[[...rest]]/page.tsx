@@ -343,7 +343,6 @@ export default async function VehicleProductsPage({ params }: PageProps) {
           </p>
 
           <VehicleSwitcher
-            key={[yearRow.id, manufacturer?.id, selectedModel?.id, selectedEngine?.slug, selectedTrim?.slug].join("-")}
             initial={{
               year: String(yearRow.id),
               make: manufacturer ? String(manufacturer.id) : "",
@@ -351,6 +350,13 @@ export default async function VehicleProductsPage({ params }: PageProps) {
               engine: selectedEngine?.slug ?? "",
               trim: selectedTrim?.slug ?? "",
             }}
+            chips={[
+              String(yearRow.year),
+              manufacturer?.manufacturer_name,
+              selectedModel?.model_name,
+              selectedEngine?.label,
+              selectedTrim?.name,
+            ].filter(Boolean) as string[]}
             count={products.length}
           />
 

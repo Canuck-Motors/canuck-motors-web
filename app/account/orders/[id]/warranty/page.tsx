@@ -6,6 +6,8 @@ import {
   actor,
   claimTicket,
   enabled,
+  localWarrantyPreview,
+  warrantySetupIssues,
   orderInfo,
   validTicket,
 } from "@/lib/warranty";
@@ -33,6 +35,7 @@ export default async function Page({
   if (!user) redirect("/login?next=" + encodeURIComponent(path));
   const state = await orderInfo(id, user);
   if (!state) notFound();
+  const preview = localWarrantyPreview && !enabled();
   return (
     <main className="min-h-screen bg-zinc-50 px-4 py-9 text-ink">
       <div className="mx-auto max-w-3xl">
@@ -43,7 +46,7 @@ export default async function Page({
           Product warranty
         </h1>
         <p className="mt-2 text-sm text-zinc-600">
-          {!enabled()
+          {!enabled() && !preview
             ? "New online submissions are currently unavailable. Contact us for warranty support."
             : state.invite
               ? "Register each unit by " +
@@ -51,26 +54,39 @@ export default async function Page({
                 "."
               : !state.delivered
                 ? "Registration opens at delivery."
-                : "Registration is complete or the seven-day window has closed."}{" "}
+                : state.units.some((u) => u.record)
+                  ? "Your registered parts are listed below. Open a claim if a part fails."
+                  : "The seven-day registration window has closed."}{" "}
           Coverage varies by part.
         </p>
+        {preview && (
+          <aside className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+            <strong>Local preview · uploads and submission disabled</strong>
+            <p className="mt-1">Update .env.local, then restart npm run dev.</p>
+            <ul className="mt-2 list-disc pl-5">
+              {warrantySetupIssues().map(issue => <li key={issue}>{issue}</li>)}
+            </ul>
+          </aside>
+        )}
         {state.units.map(({ item, unit, record: r }) => (
           <section
             key={item.id + "-" + unit}
-            className="mt-6 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-7"
+            className="mt-6 overflow-hidden rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-7"
           >
             <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
               {item.sku} · Unit {unit} of {item.quantity}
             </p>
             <h2 className="mt-1 text-xl font-bold">{item.product_name}</h2>
             {r && <WarrantySummary record={r} />}
-            {!r && enabled() && state.open && (
+            {!r && (enabled() || preview) && state.open && (
               <WarrantyWindow deadline={state.delivered + week}>
                 <details className="mt-4" open={state.units.length === 1}>
                   <summary className="cursor-pointer font-bold text-brand">
                     Register warranty
                   </summary>
-                  <WarrantyForm order={id} item={item.id} unit={unit} />
+                  <fieldset className="min-w-0" disabled={preview}>
+                    <WarrantyForm order={id} item={item.id} unit={unit} />
+                  </fieldset>
                 </details>
               </WarrantyWindow>
             )}

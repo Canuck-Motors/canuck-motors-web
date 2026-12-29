@@ -10,7 +10,7 @@ export const stages = {
   ],
   inspection: [
     "Prepaid inspection requested",
-    "Download the prepaid label from your order. Pack the part securely, attach the label and keep the drop-off receipt. Canuck Motors covers postage.",
+    "Download your label from this email or your order. Pack the part securely, attach the label to the outside of the box and keep your drop-off receipt. Canuck Motors covers postage.",
   ],
   received: [
     "Part received",
@@ -81,12 +81,16 @@ export function deliveryDay(delivered: number) {
 }
 
 export function installationError(installed: string, delivered: number) {
-  const last = deliveryDay(delivered);
-  if (!last)
+  const first = deliveryDay(delivered);
+  if (!first)
     return "We couldn’t confirm your delivery date. Please contact support.";
-  if (installed > last)
+  if (installed < first)
     return (
-      "Installation date must be on or before the delivery date (" + last + ")."
+      "Installation date can’t be earlier than your delivery date (" +
+      first +
+      ")."
     );
+  if (installed > deliveryDay(Date.now()))
+    return "Installation date can’t be in the future.";
   return "";
 }

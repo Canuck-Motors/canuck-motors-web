@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +18,7 @@ const BASE =
   "id, order_number, status, fulfillment_status, payment_status, fulfillment_provider, fulfillment_routing_status, fulfillment_error, total_amount, currency, customer_email, customer_name, created_on, shipping_address, cancellation_reason, order_items(product_name, sku, quantity, unit_price, cancelled_on, cancel_reason), shipments(id, carrier, tracking_number, tracking_url, status, estimated_delivery)";
 
 export default async function OrdersAdminPage({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
+  await connection();
   const { order: focusOrder } = await searchParams;
   const supabase = await createClient();
   const { data: role } = await supabase.rpc("current_user_staff_role");

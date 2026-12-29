@@ -857,3 +857,24 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     font-size: 16px !important;
   }
 }
+
+/* Warranty processing overlay */
+@keyframes cm-wp-spin { to { transform: rotate(360deg); } }
+@keyframes cm-wp-road { to { transform: translateX(-48px); } }
+@keyframes cm-wp-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+@keyframes cm-wp-pop { from { transform: scale(0.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes cm-wp-rev { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+@keyframes cm-wp-blink { 50% { box-shadow: 0 0 0 6px hsl(var(--brand) / 0.18); } }
+.cm-wp-card { animation: cm-wp-pop 0.25s ease-out; }
+.cm-wp-rev { animation: cm-wp-rev 1s ease-in-out infinite; }
+.cm-wp-dot { animation: cm-wp-blink 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .cm-wp-rev, .cm-wp-dot, .cm-wp-card { animation: none; }
+}
+
+@keyframes cm-axel-arrive {
+  from { opacity: 0; transform: translateY(12px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+.cm-axel-arrive { animation: cm-axel-arrive .32s ease-out; }
+@media (prefers-reduced-motion: reduce) { .cm-axel-arrive { animation: none; } }

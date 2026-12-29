@@ -29,15 +29,17 @@ export const metadata: Metadata = {
 type PageProps = {
   searchParams: Promise<{
     session_id?: string;
+    order?: string;
   }>;
 };
 
 export default async function CheckoutSuccessPage({
   searchParams,
 }: PageProps) {
-  const { session_id: sessionId } = await searchParams;
+  const { session_id, order: number } = await searchParams;
+  let sessionId = typeof session_id === "string" ? session_id : "";
 
-  if (!sessionId) {
+  if (!sessionId && !number) {
     redirect("/");
   }
 
@@ -56,6 +58,19 @@ export default async function CheckoutSuccessPage({
 
   if (!profile) {
     redirect("/");
+  }
+
+  // Recover a return that landed on a different deployment. Never create a
+  // second Checkout Session or trust the order number as evidence of payment.
+  if (!sessionId && typeof number === "string" && number.length <= 80) {
+    const { data: owned } = await supabase.from("orders").select("id")
+      .eq("order_number", number).eq("user_id", profile.id).maybeSingle();
+    if (owned) {
+      const { data: existing } = await supabase.from("payments")
+        .select("provider_checkout_session_id").eq("order_id", owned.id)
+        .eq("provider", "stripe").order("created_on", { ascending: false }).limit(1).maybeSingle();
+      sessionId = existing?.provider_checkout_session_id || "";
+    }
   }
 
   const { data: payment } = await supabase
@@ -218,6 +233,15 @@ export default async function CheckoutSuccessPage({
     order = data;
   }
 
+  if (!order) {
+    return (
+      <main className="mx-auto max-w-xl px-5 py-20 text-center">
+        <h1 className="text-3xl font-black">We couldn’t find this checkout</h1>
+        <p className="my-5">Open My orders on the same site and account you used at checkout. Check the existing order before paying again.</p>
+        <Link href="/account/orders" className="font-bold text-brand underline">My orders</Link>
+      </main>
+    );
+  }
   const paid = order?.payment_status === "paid";
   const failed = order?.payment_status === "failed";
   const nice = (v: string) => v.replace(/_/g, " ");
@@ -256,7 +280,7 @@ export default async function CheckoutSuccessPage({
               ? "Thanks for shopping with Canuck Motors. We are getting your order ready to ship."
               : failed
                 ? "Your card was not charged. Please go back to your cart and try again."
-                : "Stripe has sent you back to us. We are waiting for the bank to confirm your payment. This usually takes a few seconds."}
+                : "We’re checking the existing payment with Stripe. Please don’t pay again while it’s pending."}
           </p>
 
           {!paid && !failed && <AutoRefresh />}

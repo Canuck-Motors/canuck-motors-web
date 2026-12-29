@@ -81,12 +81,14 @@ test("provider failures do not accuse a customer of using AI", async (t) => {
   await assert.rejects(screen(file, true), /couldn’t check your video/);
 });
 
-test("installation is allowed through the Vancouver delivery day", () => {
+test("installation is allowed from the Vancouver delivery day through today", (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-31T01:00:00Z"));
   const delivered = Date.parse("2026-12-29T01:02:06Z");
   assert.equal(deliveryDay(delivered), "2026-12-28");
-  assert.equal(installationError("2026-12-27", delivered), "");
+  assert.match(installationError("2026-12-27", delivered), /earlier/);
   assert.equal(installationError("2026-12-28", delivered), "");
-  assert.match(installationError("2026-12-29", delivered), /on or before/);
+  assert.equal(installationError("2026-12-30", delivered), "");
+  assert.match(installationError("2026-12-31", delivered), /future/);
   assert.ok(installationError("2026-12-28", NaN));
 });
 test("a flagged frame is reported even when another frame lacks a score", () => {

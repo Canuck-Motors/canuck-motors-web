@@ -15,7 +15,7 @@ export type ReturnDestination = {
 export function returnDestination(): ReturnDestination {
   const p = pickup();
   return {
-    name: process.env.RETURN_NAME || "UBER RETURN",
+    name: process.env.RETURN_NAME || "Canuck Motors Returns",
     street: process.env.RETURN_STREET || p.address.street,
     city: process.env.RETURN_CITY || p.address.city,
     state: process.env.RETURN_STATE || p.address.state,
@@ -42,6 +42,7 @@ export type ReturnLabelData = {
   to: ReturnDestination;
   items: { sku: string; name: string; qty: number; price?: number }[];
   deliveryCarrier?: string;
+  variant?: "warranty";
   weightKg: number | null; // estimated, incl. packaging; null when a product weight is missing
 };
 
@@ -50,9 +51,9 @@ const PACKAGING_KG = 0.2;
 export const returnRefFor = (requestId: string) => `RET-${String(requestId).replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 
 type Addr = Record<string, unknown> | null | undefined;
-const str = (v: unknown) => (v == null ? "" : String(v).trim());
+export const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
-function pickAddress(shipTo: Addr, shipping: Addr, fallbackName: string) {
+export function pickAddress(shipTo: Addr, shipping: Addr, fallbackName: string) {
   const a = (shipTo && str(shipTo.line1) ? shipTo : shipping) ?? {};
   return {
     name: str(a.name) || fallbackName,
@@ -196,6 +197,7 @@ const fit = (s: string, size: number, width: number, bold = false) => {
 const f = (n: number) => (Math.round(n * 100) / 100).toString();
 
 export function buildReturnLabelPdf(data: ReturnLabelData) {
+  const w = data.variant === "warranty";
   const ops: string[] = [];
   const text = (x: number, y: number, size: number, value: string, bold = false) =>
     ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${f(x)} ${f(y)} Td (${esc(value)}) Tj ET`);
@@ -207,7 +209,7 @@ export function buildReturnLabelPdf(data: ReturnLabelData) {
   ops.push(`1.6 w ${bx} ${by} ${bw} ${bh} re S`);
 
   const date = new Date(data.createdOn).toLocaleDateString("en-CA", { dateStyle: "medium", timeZone: "America/Vancouver" });
-  text(bx + pad, 732, 17, "RETURN LABEL", true);
+  text(bx + pad, 732, 17, w ? "WARRANTY INSPECTION" : "RETURN LABEL", true);
   text(bx + bw - pad - date.length * 4.2, 733, 8, date);
   text(bx + pad, 721, 7.5, "Canuck Motors - canuckmotors.ca");
   hline(bx, bx + bw, 714, 1.2);
@@ -236,14 +238,14 @@ export function buildReturnLabelPdf(data: ReturnLabelData) {
     text(x, yLabel - 11, 8.5, fit(value, 8.5, width - 4, true), true);
   };
   meta(bx + pad, 500, "ORDER", data.orderNumber, colW);
-  meta(bx + pad + colW, 500, "RETURN REF", data.returnRef, colW);
+  meta(bx + pad + colW, 500, w ? "CLAIM REF" : "RETURN REF", data.returnRef, colW);
   meta(bx + pad + colW * 2, 500, "EST. WEIGHT", data.weightKg == null ? "Weigh at drop-off" : `${data.weightKg.toFixed(2)} kg`, colW);
-  meta(bx + pad, 476, "REQUESTED ON", date, colW);
+  meta(bx + pad, 476, w ? "APPROVED ON" : "REQUESTED ON", date, colW);
   meta(bx + pad + colW, 476, "ORIGINALLY DELIVERED BY", data.deliveryCarrier || "Standard shipping", colW * 2);
   hline(bx, bx + bw, 455, 0.8);
 
   // Items to return, with price
-  text(bx + pad, 446, 6.5, "ITEMS TO RETURN", true);
+  text(bx + pad, 446, 6.5, w ? "PART FOR INSPECTION" : "ITEMS TO RETURN", true);
   const shown = data.items.slice(0, 3);
   shown.forEach((it, i) => {
     const y = 435 - i * 11;
@@ -271,7 +273,7 @@ export function buildReturnLabelPdf(data: ReturnLabelData) {
   ops.push(`${path}f`);
   const label = data.returnRef;
   text(bx + (bw - label.length * 5.2) / 2, 338, 10, label, true);
-  text(bx + pad, 328, 6, "Return authorization label. Postage is not included. Ship with any carrier.");
+  text(bx + pad, 328, 6, w ? "Warranty inspection label. Canuck Motors covers the shipping cost." : "Return authorization label. Postage is not included. Ship with any carrier.");
 
   // Instructions under the label
   text(bx, 300, 11, "How to use this label", true);
@@ -279,10 +281,10 @@ export function buildReturnLabelPdf(data: ReturnLabelData) {
     "1. Print this page at 100% (do not scale it to fit).",
     "2. Pack the part in its original packaging and put your order number inside the box.",
     "3. Attach the label flat on the outside of the box. Do not cover the barcode.",
-    "4. Drop the box off with any carrier. Postage is not included in this label.",
-    "5. Keep your carrier receipt and tracking number, and email it to contactus@canuckmotors.ca.",
+    w ? "4. Drop the box off with any carrier. Canuck Motors covers the shipping cost." : "4. Drop the box off with any carrier. Postage is not included in this label.",
+    w ? "5. Keep your receipt and tracking number and email them to contactus@canuckmotors.ca." : "5. Keep your carrier receipt and tracking number, and email it to contactus@canuckmotors.ca.",
   ].forEach((l, i) => text(bx, 282 - i * 15, 10, l));
-  text(bx, 195, 8.5, "This is a return authorization label with a scannable return reference. It does not contain carrier postage or a carrier tracking number.");
+  text(bx, 195, 8.5, w ? "This is a warranty inspection label with a scannable claim reference. It does not contain carrier postage or a carrier tracking number." : "This is a return authorization label with a scannable return reference. It does not contain carrier postage or a carrier tracking number.");
   text(bx, 183, 8.5, "Questions? Email contactus@canuckmotors.ca or call 604-445-0147.");
 
   const stream = ops.join("\n");

@@ -1,5 +1,7 @@
+import { connection } from "next/server";
 import WarrantyWindow from "@/components/account/WarrantyWindow";
-import { enabled as warrantyEnabled, orderInfo } from "@/lib/warranty";
+import { enabled as warrantyEnabled, localWarrantyPreview, orderInfo, warrantyHistory } from "@/lib/warranty";
+import { stages as warrantyStages, type Status as WarrantyStatus } from "@/lib/warranty-model";
 import type { Metadata } from "next";
 import { grandTotal, storedTaxLines } from "@/lib/order-totals";
 import UberTracking from "@/components/uber/UberTracking";
@@ -38,6 +40,7 @@ const cancellationStatuses = new Set([
 ]);
 
 export default async function AccountOrderDetailPage({ params }: PageProps) {
+  await connection();
   const { id } = await params;
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
@@ -205,7 +208,7 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
   };
 
-  const warranty = warrantyEnabled()
+  const warranty = (localWarrantyPreview || warrantyEnabled())
     ? await orderInfo(order.id, authData.user.id).catch(() => null)
     : null;
   const now = Date.now();
@@ -423,6 +426,21 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
     }
   }
 
+  if (localWarrantyPreview || warrantyEnabled()) {
+    for (const e of await warrantyHistory(order.id).catch(() => [])) {
+      const stage = warrantyStages[e.status as WarrantyStatus];
+      if (!stage) continue;
+      timeline.push({
+        key: `warranty-${e.id}`,
+        // Reuse the existing colours: finished steps green, the rest brand red.
+        status: ["completed", "received"].includes(e.status) ? "delivered" : "warranty",
+        title: "Warranty · " + stage[0],
+        detail: e.part,
+        at: e.at,
+      });
+    }
+  }
+
   const customerTimeline = timeline
     .filter((event) => event.at && !Number.isNaN(new Date(event.at).getTime()))
     .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
@@ -435,6 +453,9 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
           Math.abs(new Date(event.at).getTime() - new Date(all[index - 1].at).getTime()) < 60000
         )
     );
+
+  // The header badge follows the order and returns, not warranty steps.
+  const orderBadgeEvents = customerTimeline.filter((e) => !e.key.startsWith("warranty-"));
 
   const latestReturnEventKey = new Map<string, string>();
   for (const event of customerTimeline) {
@@ -460,6 +481,12 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
             <p className="mt-2 text-sm text-muted-foreground">
               {new Date(order.placed_on || order.created_on).toLocaleString()}
             </p>
+            {order.payment_status === "pending" && order.status === "payment_pending" && (
+              <Link prefetch={false} href={`/checkout/success?order=${encodeURIComponent(order.order_number)}`}
+                className="mt-4 inline-flex rounded-full bg-brand px-5 py-3 text-sm font-bold text-white">
+                Check existing payment
+              </Link>
+            )}
             {["paid", "refunded", "partially_refunded"].includes(String(order.payment_status)) && (
               <Link
                 href={`/account/orders/${order.id}/invoice`}
@@ -471,15 +498,57 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
 
             {order.delivery_method === "uber" && order.fulfillment_status !== "delivered" && <UberTracking orderId={order.id} />}
 
+            {localWarrantyPreview && !warranty && order.fulfillment_status === "delivered" && (
+              <p className="mt-5 rounded-xl bg-amber-50 p-4 text-sm">
+                Warranty lookup failed. Check that NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local belong to the same dev project and that the warranty migration has run.
+              </p>
+            )}
             {warranty?.eligible && (warranty.invite || warranty.units.some(u => u.record) || !order.delivered_on) && (
               <section className="mt-5 rounded-2xl border border-zinc-200 bg-white p-5">
-                <h2 className="font-bold text-ink">Product warranty</h2>
+                {(() => {
+                  const regs = warranty.units.filter((u) => u.record);
+                  const all = regs.length === warranty.units.length;
+                  const claims = regs.filter((u) => u.record!.status !== "registered");
+                  const first = regs
+                    .map((u) => new Date(u.record!.registered_at).getTime())
+                    .sort((a, b) => a - b)[0];
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-bold text-ink">Product warranty</h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                      {claims.length > 0 && (
+                        <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
+                          {claims.length === 1
+                            ? `Claim · ${warrantyStages[claims[0].record!.status as WarrantyStatus][0]} · ${new Date(
+                                claims[0].record!.claimed_at || claims[0].record!.registered_at,
+                              ).toLocaleDateString("en-CA", {
+                                dateStyle: "medium",
+                                timeZone: "America/Vancouver",
+                              })}`
+                            : `${claims.length} claims`}
+                        </span>
+                      )}
+                      {regs.length > 0 && (
+                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
+                          {all
+                            ? "Registered · "
+                            : `${regs.length} of ${warranty.units.length} registered · `}
+                          {new Date(first).toLocaleDateString("en-CA", {
+                            dateStyle: "medium",
+                            timeZone: "America/Vancouver",
+                          })}
+                        </span>
+                      )}
+                      </div>
+                    </div>
+                  );
+                })()}
                 {!order.delivered_on ? (
                   <p className="mt-1 text-sm text-zinc-600">Register here within seven days of delivery. Have your vehicle details and an odometer photo ready.</p>
                 ) : (
                   <WarrantyWindow deadline={warranty.invite ? warranty.delivered + 604800000 : 0}>
                   <Link href={`/account/orders/${order.id}/warranty`} className="mt-2 inline-block font-bold text-brand hover:underline">
-                    {warranty.invite ? "Register or manage warranty" : "View warranty and claims"} →
+                    {warranty.invite ? (warrantyEnabled() ? "Register or manage warranty" : "Preview warranty registration") : "View warranty and claims"} →
                   </Link>
                   </WarrantyWindow>
                 )}
@@ -497,13 +566,13 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                     Follow the complete history of your order, delivery and any return request.
                   </p>
                 </div>
-                {customerTimeline.length > 0 && (
+                {orderBadgeEvents.length > 0 && (
                   <span
                     className={`rounded-full px-3 py-1.5 text-xs font-bold capitalize ring-1 ${timelineTone(
-                      customerTimeline[customerTimeline.length - 1].status
+                      orderBadgeEvents[orderBadgeEvents.length - 1].status
                     ).badge}`}
                   >
-                    {customerTimeline[customerTimeline.length - 1].title}
+                    {orderBadgeEvents[orderBadgeEvents.length - 1].title}
                   </span>
                 )}
               </div>

@@ -11,6 +11,7 @@ function unavailable(video: boolean) {
 export function screenScore(
   value: { status?: string; data?: { frames?: Result[] } } & Result,
   video: boolean,
+  lenient = false,
 ) {
   const rows = video ? value?.data?.frames : [value];
   if (value?.status !== "success" || !Array.isArray(rows) || !rows.length)
@@ -25,7 +26,7 @@ export function screenScore(
     }
     max = Math.max(max, n);
   }
-  if (max >= 0.5)
+  if (max >= 0.5 && !lenient)
     throw new InputError(
       video
         ? "Video not accepted. This video may be AI-generated. Record the actual part and the problem with your phone or camera, then upload the original recording."
@@ -35,7 +36,7 @@ export function screenScore(
   return max;
 }
 
-export async function screen(file: File, video: boolean) {
+export async function screen(file: File, video: boolean, lenient = false) {
   const data = new FormData();
   data.set(
     "media",
@@ -77,6 +78,8 @@ export async function screen(file: File, video: boolean) {
       video,
       status: res?.status ?? 0,
       code: Number.isInteger(code) ? code : undefined,
+      type: typeof result?.error?.type === "string" ? result.error.type : undefined,
+      message: typeof result?.error?.message === "string" ? result.error.message.slice(0, 200) : undefined,
     });
     if (video && Number(code) === 3701)
       throw new InputError(
@@ -95,9 +98,9 @@ export async function screen(file: File, video: boolean) {
       throw new InputError(
         video
           ? "We couldn’t read this video. Choose a short MP4 or MOV recording up to 6 MB."
-          : "We couldn’t read this photo. Choose a JPG or PNG under 4 MB.",
+          : "We couldn’t read this photo. Choose a JPG or PNG up to 6 MB.",
       );
     throw unavailable(video);
   }
-  return screenScore(result, video);
+  return screenScore(result, video, lenient);
 }

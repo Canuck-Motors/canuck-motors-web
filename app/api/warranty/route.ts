@@ -4,7 +4,11 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { actor, bucket, enabled, orderInfo, validTicket } from "@/lib/warranty";
 import { flushWarranty } from "@/lib/warranty-mail";
+import { createWarrantyLabel } from "@/lib/warranty-label";
 import { screen, InputError } from "@/lib/warranty-screen";
+import { createHash } from "node:crypto";
+import { signFrames, verifyFrames } from "@/lib/warranty-frames";
+import { readOdometer, odometerMatches, odometerMessage } from "@/lib/warranty-odometer";
 import {
   actions,
   installationError,
@@ -13,6 +17,7 @@ import {
   type Status,
 } from "@/lib/warranty-model";
 
+const ocrHits = new Map<string, number[]>();
 const uuid = z.string().uuid();
 const base = z.object({
   order: uuid,
@@ -64,13 +69,15 @@ async function upload(
   unit: number,
   stage: boolean,
   token?: string,
+  enteredKm?: number,
+  frameToken?: string,
 ) {
   const db = createAdminClient();
-  if ((stage || token) && kind !== "video")
+  if ((stage || token) && kind === "label")
     throw new InputError("Invalid upload.");
   if (!file.size || file.size > 4000000)
     throw new InputError(
-      "Choose a video up to 6 MB or a photo or PDF up to 4 MB.",
+      "Choose a video or photo up to 6 MB.",
     );
   const { count, error } = await db
     .from("warranty_files")
@@ -85,7 +92,7 @@ async function upload(
   const tempMime = "application/octet-stream";
   if (stage) {
     if (file.size > 2000000 || token)
-      throw new InputError("Choose a video up to 6 MB.");
+      throw new InputError("Choose a file up to 6 MB.");
     const { bytes, key } = sealTail(Buffer.from(await file.arrayBuffer()));
     const { data: pending, error: err } = await db
       .from("warranty_files")
@@ -101,7 +108,7 @@ async function upload(
   }
   if (token) {
     const [id, key] = token.split(".");
-    const retry = "The video upload was interrupted. Please try again.";
+    const retry = "The upload was interrupted. Please try again.";
     if (!uuid.safeParse(id).success || !key || key.length !== 43)
       throw new InputError(retry);
     const { data: pending } = await db
@@ -111,7 +118,7 @@ async function upload(
       .eq("owner_id", user)
       .eq("item_id", item_id)
       .eq("unit", unit)
-      .eq("kind", "video")
+      .eq("kind", kind)
       .eq("mime", tempMime)
       .eq("ready", false)
       .eq("attached", false)
@@ -155,7 +162,20 @@ async function upload(
     .single();
   if (e) throw e;
   // Send bytes to the classifier first. A failed scan leaves only a rate-limit record.
-  const score = kind === "label" ? null : await screen(file, kind === "video");
+  let score: number | null;
+  if (kind === "label") score = null;
+  else if (kind === "video" && process.env.SIGHTENGINE_VIDEO_API !== "true") {
+    // Free plan: the passing frame check is bound to this exact file by its hash.
+    const hash = createHash("sha256")
+      .update(Buffer.from(await file.arrayBuffer()))
+      .digest("hex");
+    score = verifyFrames(frameToken, { u: user, i: item_id, n: unit, h: hash });
+  } else score = await screen(file, kind === "video");
+  if ((kind === "odometer" || kind === "baseline") && enteredKm !== undefined) {
+    const read = await readOdometer(Buffer.from(await file.arrayBuffer()));
+    if (read.ok && !odometerMatches(enteredKm, read.km))
+      throw new InputError(odometerMessage(enteredKm, read.km, read.miles));
+  }
   const saved = await db.storage
     .from(bucket)
     .upload(row.id, file, { contentType: mime, upsert: false });
@@ -174,7 +194,7 @@ export async function POST(req: Request) {
       return fail("Invalid origin", 403);
     if (Number(req.headers.get("content-length")) > 4100000)
       return fail(
-        "Upload too large. Choose a video up to 6 MB or a photo or PDF up to 4 MB.",
+        "Upload too large. Choose a video or photo up to 6 MB.",
         413,
       );
     const f = await req.formData();
@@ -182,6 +202,24 @@ export async function POST(req: Request) {
     const admin = body.admin === "1";
     const user = await actor(admin);
     if (!user) return fail("Please sign in again.", 403);
+    if (body.check === "odometer") {
+      const photo = body.file;
+      if (admin || !(photo instanceof File) || !photo.size || photo.size > 3000000)
+        return fail("Choose a photo to check.");
+      const key = "ocr:" + user;
+      const now = Date.now();
+      const hits = (ocrHits.get(key) ?? []).filter((t) => now - t < 3600000);
+      if (hits.length >= 30) return fail("Too many checks. Try again later.", 429);
+      ocrHits.set(key, [...hits, now]);
+      const entered = /^\d{1,7}$/.test(String(body.km ?? "")) ? Number(body.km) : null;
+      const read = await readOdometer(Buffer.from(await photo.arrayBuffer()));
+      if (!read.ok) return Response.json({ status: read.reason });
+      return Response.json({
+        status: entered === null ? "read" : odometerMatches(entered, read.km) ? "match" : "mismatch",
+        km: read.km,
+        miles: read.miles,
+      });
+    }
     const { order, item, unit } = base.parse(body);
     const state = await orderInfo(order, admin ? undefined : user);
     const entry = state?.units.find(
@@ -204,6 +242,44 @@ export async function POST(req: Request) {
           "Claim link expired or already used. Open the order for a fresh link.",
           409,
         );
+    }
+    if (body.check === "frames") {
+      if (admin || !record || body.consent !== "yes") return unavailable();
+      const hash = String(body.hash || "");
+      const frames = f.getAll("frames");
+      if (
+        !/^[0-9a-f]{64}$/.test(hash) ||
+        frames.length < 3 ||
+        frames.length > 8 ||
+        !frames.every((x): x is File => x instanceof File && x.size > 0 && x.size < 700000)
+      )
+        return fail("We couldn’t read frames from this video. Try a different recording.");
+      for (const fr of frames as File[]) {
+        const head = Buffer.from(await fr.slice(0, 3).arrayBuffer());
+        if (head.toString("hex") !== "ffd8ff")
+          return fail("We couldn’t read frames from this video. Try a different recording.");
+      }
+      const now = Date.now();
+      const key = "frames:" + user;
+      const hits = (ocrHits.get(key) ?? []).filter((t) => now - t < 3600000);
+      if (hits.length >= 12) return fail("Too many video checks. Try again later.", 429);
+      ocrHits.set(key, [...hits, now]);
+      // One odd frame (motion blur, compression) shouldn't reject an honest video.
+      const scores = await Promise.all(
+        (frames as File[]).map((fr) => screen(fr, false, true)),
+      );
+      const flagged = scores.filter((x) => x >= 0.5).length;
+      if (flagged >= 2 || Math.max(...scores) >= 0.85)
+        return fail(
+          "Video not accepted. This video may be AI-generated. Record the actual part and the problem with your phone or camera, then upload the original recording.",
+        );
+      const sorted = [...scores].sort((x, y) => x - y);
+      return Response.json({
+        token: signFrames(
+          { u: user, i: item, n: unit, h: hash },
+          sorted[Math.floor(sorted.length / 2)],
+        ),
+      });
     }
     if (body.file instanceof File) {
       const allowed = admin
@@ -228,6 +304,8 @@ export async function POST(req: Request) {
         unit,
         body.stage === "tail",
         typeof body.tail === "string" ? body.tail : undefined,
+        /^\d{1,7}$/.test(String(body.km ?? "")) ? Number(body.km) : undefined,
+        typeof body.screen === "string" ? body.screen : undefined,
       );
     }
     const db = createAdminClient();
@@ -244,8 +322,12 @@ export async function POST(req: Request) {
       };
       const tracking = z.string().trim().min(3).max(120);
       if (next === "inspection") {
-        patch.inbound = tracking.parse(body.tracking);
-        patch.label = uuid.parse(body.label);
+        // Same label as returns, made for this claim. Tracking is optional.
+        const made = await createWarrantyLabel(record.id, user);
+        patch.label = made.id;
+        patch.inbound = String(body.tracking ?? "").trim()
+          ? tracking.parse(body.tracking)
+          : made.ref;
       }
       if (next === "shipped") patch.outbound = tracking.parse(body.tracking);
       result = await db
@@ -375,7 +457,7 @@ export async function GET(req: Request) {
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "Content-Disposition":
         kind === "label"
-          ? 'attachment; filename="prepaid-warranty-label.pdf"'
+          ? 'attachment; filename="warranty-inspection-label.pdf"'
           : "inline",
     },
   });

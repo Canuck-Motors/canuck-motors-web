@@ -68,9 +68,11 @@ type Props = {
   /** text under the brand name */
   message?: string;
   className?: string;
+  /** only the tyre, no brand name or message */
+  bare?: boolean;
 };
 
-function LoadingAnimation({ variant = "inline", show = true, message = DEFAULT_MESSAGE, className = "" }: Props) {
+function LoadingAnimation({ variant = "inline", show = true, message = DEFAULT_MESSAGE, className = "", bare = false }: Props) {
   const [mounted, setMounted] = useState(show);
   const [leaving, setLeaving] = useState(false);
 
@@ -93,10 +95,14 @@ function LoadingAnimation({ variant = "inline", show = true, message = DEFAULT_M
   const content = (
     <div className="flex flex-col items-center gap-3 px-6 text-center">
       <Drawing className={variant === "page" ? "h-40 w-56 sm:h-48 sm:w-[17rem]" : "h-28 w-40 sm:h-32 sm:w-44"} />
+      {!bare && (
+        <>
       <p className="text-xs font-black uppercase tracking-[0.32em] text-ink">
         Canuck <span className="text-brand">Motors</span>
       </p>
       <p className="max-w-xs text-sm text-ink/60">{message}</p>
+        </>
+      )}
     </div>
   );
 

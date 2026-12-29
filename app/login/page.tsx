@@ -1,5 +1,6 @@
 "use client";
 
+import { queueIntro } from "@/components/chat/introSession";
 import Image from "next/image";
 import PasswordInput from "@/components/PasswordInput";
 import Link from "next/link";
@@ -35,8 +36,8 @@ export default function LoginPage() {
       return;
     }
 
-    const next = new URLSearchParams(window.location.search).get("next") || "";
-    window.location.assign(/^\/account\/orders\/[0-9a-f-]{36}\/warranty$/i.test(next) ? next : "/");
+    queueIntro();
+    window.location.assign("/");
   };
 
   return (
