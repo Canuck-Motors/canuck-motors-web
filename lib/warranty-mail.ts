@@ -4,7 +4,7 @@ import { sendAppEmail } from "@/lib/email";
 import { stages, week, type Status } from "./warranty-model";
 import { bucket, enabled, invitation } from "./warranty";
 
-export async function flushWarranty(id?: string) {
+export async function flushWarranty(id?: string, status?: Status) {
   const db = createAdminClient();
   let q = db
     .from("warranty_events")
@@ -14,6 +14,7 @@ export async function flushWarranty(id?: string) {
     .order("created_at")
     .limit(12);
   if (id) q = q.eq("warranty_id", id);
+  if (status) q = q.eq("status", status);
   const { data: events, error } = await q;
   if (error) {
     console.error("Warranty queue unavailable");
