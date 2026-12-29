@@ -460,6 +460,12 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
             <p className="mt-2 text-sm text-muted-foreground">
               {new Date(order.placed_on || order.created_on).toLocaleString()}
             </p>
+            {order.payment_status === "pending" && order.status === "payment_pending" && (
+              <Link prefetch={false} href={`/checkout/success?order=${encodeURIComponent(order.order_number)}`}
+                className="mt-4 inline-flex rounded-full bg-brand px-5 py-3 text-sm font-bold text-white">
+                Check existing payment
+              </Link>
+            )}
             {["paid", "refunded", "partially_refunded"].includes(String(order.payment_status)) && (
               <Link
                 href={`/account/orders/${order.id}/invoice`}

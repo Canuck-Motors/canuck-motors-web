@@ -1,6 +1,8 @@
 "use server";
 
 import { isAmazonRedirectOn, isUberEnabled } from "@/lib/fulfillment-mode";
+import { headers } from "next/headers";
+import { checkoutOrigin } from "@/lib/checkout-origin";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -17,13 +19,6 @@ import {
   type ShipTo,
 } from "@/lib/standard-shipping";
 import { CLOSED_CATEGORY_MESSAGE, closedCartItems } from "@/lib/closed-cart";
-
-function getSiteUrl() {
-  return (
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")
-  );
-}
 
 export async function beginCheckout(formData: FormData) {
   if (await isAmazonRedirectOn()) {
@@ -149,6 +144,7 @@ export async function beginCheckout(formData: FormData) {
     }
   }
 
+  const returnOrigin = checkoutOrigin((await headers()).get("origin"), process.env);
   const { data: prepared, error: prepareError } = await supabase.rpc(
     "prepare_checkout_order"
   );
@@ -263,8 +259,8 @@ export async function beginCheckout(formData: FormData) {
       orderId: orderRow.id,
       orderNumber: orderRow.order_number,
       customerEmail: orderRow.customer_email,
-      successUrl: `${getSiteUrl()}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancelUrl: `${getSiteUrl()}/cart?checkout_cancelled=1`,
+      successUrl: `${returnOrigin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl: `${returnOrigin}/cart?checkout_cancelled=1`,
       customerId,
       delivery: uberQuote
         ? { feeCents: uberQuote.feeCents, label: "Uber same-day delivery" }
