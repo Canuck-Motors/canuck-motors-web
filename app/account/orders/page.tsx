@@ -13,8 +13,18 @@ export const metadata: Metadata = {
 };
 
 const WINDOW = 7 * 86400000;
-const day = (t: number) =>
-  new Date(t).toLocaleDateString("en-CA", { dateStyle: "medium", timeZone: "America/Vancouver" });
+
+const stamp = (t: number) =>
+  new Date(t).toLocaleString("en-CA", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "America/Vancouver",
+  });
+const timeLeft = (ms: number) => {
+  const h = Math.max(0, Math.floor(ms / 3600000));
+  const d = Math.floor(h / 24);
+  return d > 0 ? d + "d " + (h % 24) + "h" : h + "h " + Math.floor((ms % 3600000) / 60000) + "m";
+};
 
 export default async function AccountOrdersPage() {
   await connection();
@@ -98,49 +108,34 @@ export default async function AccountOrdersPage() {
                   </div>
                 </div>
                 {delivered > 0 && (
-                  <ol
-                    className="mt-5 grid grid-cols-3 gap-2 border-t border-black/5 pt-4 text-xs"
-                    aria-label="Warranty registration timeline"
-                  >
-                    {[
-                      ["Delivered", day(delivered), "done"],
-                      [
-                        open ? "Warranty registration open" : "Warranty registration",
-                        open
-                          ? left === 1
-                            ? "Last day to register"
-                            : left + " days left"
-                          : "Closed " + day(ends),
-                        open ? "open" : "closed",
-                      ],
-                      ["Registration ends", day(ends), open ? "todo" : "done"],
-                    ].map(([title, detail, state]) => (
-                      <li key={title} className="min-w-0">
+                  <div className="mt-4 border-t border-black/5 pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+                      <p className="font-bold text-ink">
+                        Warranty registration
                         <span
-                          aria-hidden="true"
-                          className={`mb-2 block h-1.5 rounded-full ${
-                            state === "done"
-                              ? "bg-emerald-500"
-                              : state === "open"
-                                ? "bg-brand"
-                                : state === "closed"
-                                  ? "bg-zinc-300"
-                                  : "bg-zinc-200"
-                          }`}
-                        />
-                        <p className="font-bold text-ink">{title}</p>
-                        <p
-                          className={
-                            state === "open"
-                              ? "font-semibold text-brand"
-                              : "text-muted-foreground"
-                          }
+                          className={`ml-2 font-semibold ${open ? "text-brand" : "text-muted-foreground"}`}
                         >
-                          {detail}
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
+                          {open ? timeLeft(ends - Date.now()) + " left" : "Closed"}
+                        </span>
+                      </p>
+                      <p className="text-muted-foreground">
+                        {open ? "Ends " : "Ended "}
+                        {stamp(ends)}
+                      </p>
+                    </div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200" aria-hidden="true">
+                      <div
+                        className={`h-full rounded-full ${open ? "bg-brand" : "bg-zinc-400"}`}
+                        style={{
+                          width:
+                            Math.min(100, Math.max(0, ((Date.now() - delivered) / WINDOW) * 100)) + "%",
+                        }}
+                      />
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                      Delivered {stamp(delivered)}
+                    </p>
+                  </div>
                 )}
               </Link>
               );
