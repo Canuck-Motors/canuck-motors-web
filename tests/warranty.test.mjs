@@ -1,7 +1,13 @@
 // Run with Node 24: node --test tests/warranty.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openWindow, week, actions } from "../lib/warranty-model.ts";
+import {
+  deliveryDay,
+  installationError,
+  openWindow,
+  week,
+  actions,
+} from "../lib/warranty-model.ts";
 import { screenScore } from "../lib/warranty-screen.ts";
 
 test("registration is open for exactly 168 hours, including across DST", () => {
@@ -73,4 +79,40 @@ test("provider failures do not accuse a customer of using AI", async (t) => {
     async () => new Response("Unavailable", { status: 503 }),
   );
   await assert.rejects(screen(file, true), /couldn’t check your video/);
+});
+
+test("installation is allowed through the Vancouver delivery day", () => {
+  const delivered = Date.parse("2026-12-29T01:02:06Z");
+  assert.equal(deliveryDay(delivered), "2026-12-28");
+  assert.equal(installationError("2026-12-27", delivered), "");
+  assert.equal(installationError("2026-12-28", delivered), "");
+  assert.match(installationError("2026-12-29", delivered), /on or before/);
+  assert.ok(installationError("2026-12-28", NaN));
+});
+test("a flagged frame is reported even when another frame lacks a score", () => {
+  assert.throws(
+    () =>
+      screenScore(
+        {
+          status: "success",
+          data: { frames: [{}, { type: { ai_generated: 0.8 } }] },
+        },
+        true,
+      ),
+    /AI-generated/,
+  );
+});
+test("provider 3701 is actionable without a false AI verdict", async (t) => {
+  const { screen } = await import("../lib/warranty-screen.ts");
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      { status: "failure", error: { code: 3701 } },
+      { status: 400 },
+    ),
+  );
+  await assert.rejects(
+    screen(new File(["clip"], "sample.mp4", { type: "video/mp4" }), true),
+    (err) =>
+      err.message.includes("4 MB") && !err.message.includes("AI-generated"),
+  );
 });

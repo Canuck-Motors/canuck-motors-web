@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { actor, bucket, enabled, orderInfo, validTicket } from "@/lib/warranty";
 import { flushWarranty } from "@/lib/warranty-mail";
 import { screen, InputError } from "@/lib/warranty-screen";
-import { actions, kinds, type Kind, type Status } from "@/lib/warranty-model";
+import { actions, installationError, kinds, type Kind, type Status } from "@/lib/warranty-model";
 
 const uuid = z.string().uuid();
 const base = z.object({
@@ -39,10 +39,7 @@ const claim = z.object({
   video: uuid,
   issue: z.string().trim().min(10).max(2000),
   km,
-  installed: z
-    .string()
-    .date()
-    .refine((s) => s <= new Date().toISOString().slice(0, 10)),
+  installed: z.string().date(),
 });
 const fail = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
@@ -188,6 +185,8 @@ export async function POST(req: Request) {
         .single();
     } else if (record) {
       const data = claim.parse(body);
+      const dateError = installationError(data.installed, state.delivered);
+      if (dateError) return fail(dateError);
       if (data.km < record.baseline_km)
         return fail(
           "The current reading is below registration mileage. Contact support if the odometer changed.",

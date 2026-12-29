@@ -13,6 +13,7 @@ type Props = {
   unit: number;
   ticket?: string;
   baseline?: number;
+  deliveryDate?: string;
   adminStatus?: Status;
 };
 export default function WarrantyForm({
@@ -21,6 +22,7 @@ export default function WarrantyForm({
   unit,
   ticket,
   baseline,
+  deliveryDate,
   adminStatus,
 }: Props) {
   const router = useRouter();
@@ -93,6 +95,14 @@ export default function WarrantyForm({
       for (const k of files) {
         current = k;
         const file = data.get(k);
+        if (
+          k === "video" &&
+          file instanceof File &&
+          (!/\.(mp4|mov)$/i.test(file.name) || file.size > 4000000)
+        )
+          throw Error(
+            "Choose an MP4 (.mp4) or MOV (.mov) video no larger than 4 MB.",
+          );
         if (!(file instanceof File) || !file.size || file.size > 4000000)
           throw Error(kinds[k] + " must be under 4 MB.");
       }
@@ -229,8 +239,23 @@ export default function WarrantyForm({
                     type="date"
                     className={field}
                     name="installed"
+                    max={deliveryDate}
+                    onInput={(e) => e.currentTarget.setCustomValidity("")}
+                    onInvalid={(e) => {
+                      const input = e.currentTarget;
+                      if (input.validity.rangeOverflow)
+                        input.setCustomValidity(
+                          `Installation date must be on or before delivery (${deliveryDate}).`,
+                        );
+                    }}
                     required
                   />
+                  {deliveryDate && (
+                    <span className="mt-1 block text-xs font-normal text-zinc-600">
+                      Choose the delivery date ({deliveryDate}) or an earlier
+                      date.
+                    </span>
+                  )}
                 </label>
                 <label className="block">
                   What went wrong?
@@ -263,7 +288,7 @@ export default function WarrantyForm({
               <p className="mt-1 text-sm font-normal text-zinc-600">
                 Show the mileage and units clearly.{" "}
                 {ticket &&
-                  "Include the affected part and any visible damage. Use a short MP4 or MOV clip. "}
+                  "Include the affected part and any visible damage. Use an original camera recording. "}
                 Use JPG or PNG photos. Maximum 4 MB per file. Keep faces and
                 personal documents out of frame.
               </p>
@@ -274,6 +299,11 @@ export default function WarrantyForm({
           <div key={k}>
             <label className="block">
               {kinds[k]}
+              {k === "video" && (
+                <span className="mt-1 block text-sm font-medium text-zinc-700">
+                  MP4 (.mp4) or MOV (.mov) · Maximum 4 MB · Under 60 seconds
+                </span>
+              )}
               <input
                 required
                 name={k}
@@ -291,7 +321,7 @@ export default function WarrantyForm({
                   k === "label"
                     ? "application/pdf"
                     : k === "video"
-                      ? "video/mp4,video/quicktime"
+                      ? ".mp4,.mov,video/mp4,video/quicktime"
                       : "image/jpeg,image/png"
                 }
                 className="mt-2 block w-full rounded-xl border border-dashed aria-invalid:border-red-500 border-zinc-300 p-3 text-xs font-normal file:mr-3 file:rounded-full file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-semibold"
