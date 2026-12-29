@@ -454,6 +454,9 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
         )
     );
 
+  // The header badge follows the order and returns, not warranty steps.
+  const orderBadgeEvents = customerTimeline.filter((e) => !e.key.startsWith("warranty-"));
+
   const latestReturnEventKey = new Map<string, string>();
   for (const event of customerTimeline) {
     if (event.returnRequestId) latestReturnEventKey.set(event.returnRequestId, event.key);
@@ -502,7 +505,29 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
             )}
             {warranty?.eligible && (warranty.invite || warranty.units.some(u => u.record) || !order.delivered_on) && (
               <section className="mt-5 rounded-2xl border border-zinc-200 bg-white p-5">
-                <h2 className="font-bold text-ink">Product warranty</h2>
+                {(() => {
+                  const regs = warranty.units.filter((u) => u.record);
+                  const all = regs.length === warranty.units.length;
+                  const first = regs
+                    .map((u) => new Date(u.record!.registered_at).getTime())
+                    .sort((a, b) => a - b)[0];
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-bold text-ink">Product warranty</h2>
+                      {regs.length > 0 && (
+                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
+                          {all
+                            ? "Registered · "
+                            : `${regs.length} of ${warranty.units.length} registered · `}
+                          {new Date(first).toLocaleDateString("en-CA", {
+                            dateStyle: "medium",
+                            timeZone: "America/Vancouver",
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 {!order.delivered_on ? (
                   <p className="mt-1 text-sm text-zinc-600">Register here within seven days of delivery. Have your vehicle details and an odometer photo ready.</p>
                 ) : (
@@ -526,13 +551,13 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                     Follow the complete history of your order, delivery and any return request.
                   </p>
                 </div>
-                {customerTimeline.length > 0 && (
+                {orderBadgeEvents.length > 0 && (
                   <span
                     className={`rounded-full px-3 py-1.5 text-xs font-bold capitalize ring-1 ${timelineTone(
-                      customerTimeline[customerTimeline.length - 1].status
+                      orderBadgeEvents[orderBadgeEvents.length - 1].status
                     ).badge}`}
                   >
-                    {customerTimeline[customerTimeline.length - 1].title}
+                    {orderBadgeEvents[orderBadgeEvents.length - 1].title}
                   </span>
                 )}
               </div>
