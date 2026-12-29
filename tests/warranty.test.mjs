@@ -113,6 +113,42 @@ test("provider 3701 is actionable without a false AI verdict", async (t) => {
   await assert.rejects(
     screen(new File(["clip"], "sample.mp4", { type: "video/mp4" }), true),
     (err) =>
-      err.message.includes("4 MB") && !err.message.includes("AI-generated"),
+      err.message.includes("6 MB") && !err.message.includes("AI-generated"),
   );
+});
+
+test("a 6 MB upload is reconstructed exactly, oversized tails are rejected", async () => {
+  const { sealTail, joinVideo } = await import("../lib/warranty-parts.ts");
+  const head = new File([Buffer.alloc(4000000, 42)], "part.mov", {
+    type: "video/quicktime",
+  });
+  const tail = Buffer.alloc(2000000, 99);
+  const sealed = sealTail(tail);
+  const video = joinVideo(head, sealed.bytes, sealed.key);
+  assert.equal(video.size, 6000000);
+  assert.equal(video.type, head.type);
+  assert.deepEqual(
+    Buffer.from(await video.arrayBuffer()),
+    Buffer.concat([Buffer.alloc(4000000, 42), tail]),
+  );
+  assert.throws(() => sealTail(Buffer.alloc(2000001)));
+});
+
+test("3701 retry needs a verdict and still blocks AI video", async (t) => {
+  const { screen } = await import("../lib/warranty-screen.ts");
+  const intervals = [];
+  t.mock.method(globalThis, "fetch", async (url, { body }) => {
+    intervals.push(body.get("interval"));
+    if (intervals.length === 1)
+      return Response.json({ error: { code: 3701 } }, { status: 400 });
+    return Response.json({
+      status: "success",
+      data: { frames: [{ type: { ai_generated: 0.93 } }] },
+    });
+  });
+  await assert.rejects(
+    screen(new File(["video"], "clip.mp4", { type: "video/mp4" }), true),
+    /AI-generated/,
+  );
+  assert.deepEqual(intervals, ["0.5", null]);
 });

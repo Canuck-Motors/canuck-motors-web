@@ -53,13 +53,23 @@ export async function screen(file: File, video: boolean) {
   data.set("api_user", process.env.SIGHTENGINE_API_USER!);
   data.set("api_secret", process.env.SIGHTENGINE_API_SECRET!);
   const path = video ? "video/check-sync" : "check";
-  const res = await fetch("https://api.sightengine.com/1.0/" + path + ".json", {
-    method: "POST",
-    body: data,
-    cache: "no-store",
-    signal: AbortSignal.timeout(40000),
-  }).catch(() => null);
-  const result = await res?.json().catch(() => null);
+  const signal = AbortSignal.timeout(40000);
+  const request = () =>
+    fetch("https://api.sightengine.com/1.0/" + path + ".json", {
+      method: "POST",
+      body: data,
+      cache: "no-store",
+      signal,
+    }).catch(() => null);
+  let res = await request();
+  let result = await res?.json().catch(() => null);
+  // A 3701 response has no verdict. Retry once with the provider's default
+  // sampling interval. Both requests share one timeout and require a real score.
+  if (video && res?.status === 400 && Number(result?.error?.code) === 3701) {
+    data.delete("interval");
+    res = await request();
+    result = await res?.json().catch(() => null);
+  }
   if (!res?.ok || result?.status !== "success") {
     // Only log numeric diagnostics. Never log media, credentials or raw provider messages.
     const code = result?.error?.code;
@@ -68,20 +78,23 @@ export async function screen(file: File, video: boolean) {
       status: res?.status ?? 0,
       code: Number.isInteger(code) ? code : undefined,
     });
+    if (video && Number(code) === 3701)
+      throw new InputError(
+        "The video check failed twice. Your video is still selected. Try a different original recording (.mp4 or .mov, up to 6 MB) or contact support with code 3701.",
+      );
     if (
       video &&
-      (Number(code) === 3701 ||
-        Number(code) === 710 ||
+      (Number(code) === 710 ||
         Number(code) === 10 ||
         result?.error?.type === "media_error")
     )
       throw new InputError(
-        "Video not accepted. We couldn’t verify this recording. Please choose an original camera video under 60 seconds (.mp4 or .mov, maximum 4 MB). If this keeps happening, contact support.",
+        "Video not accepted. We couldn’t verify this recording. Please choose an original camera video under 60 seconds (.mp4 or .mov, maximum 6 MB). If this keeps happening, contact support.",
       );
     if (res?.status === 413 || res?.status === 415)
       throw new InputError(
         video
-          ? "We couldn’t read this video. Choose a short MP4 or MOV recording under 4 MB."
+          ? "We couldn’t read this video. Choose a short MP4 or MOV recording up to 6 MB."
           : "We couldn’t read this photo. Choose a JPG or PNG under 4 MB.",
       );
     throw unavailable(video);

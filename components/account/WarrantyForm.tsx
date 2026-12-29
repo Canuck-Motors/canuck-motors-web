@@ -31,6 +31,7 @@ export default function WarrantyForm({
   const [error, setError] = useState("");
   const [failedFile, setFailedFile] = useState<Kind | null>(null);
   const errorId = useId();
+  const [dateError, setDateError] = useState(false);
   // File IDs expire after one hour. Keep passed files only for this form session.
   const passed = useRef<Partial<Record<Kind, { id: string; until: number }>>>(
     {},
@@ -80,7 +81,10 @@ export default function WarrantyForm({
         );
       if (res.redirected)
         throw Error("Please sign in again, then reopen this order.");
-      if (res.status === 413) throw Error("Each file must be under 4 MB.");
+      if (res.status === 413)
+        throw Error(
+          "Upload too large. Choose a video up to 6 MB or a photo or PDF up to 4 MB.",
+        );
       const json = await res.json().catch(() => null);
       if (!json)
         throw Error(
@@ -98,12 +102,16 @@ export default function WarrantyForm({
         if (
           k === "video" &&
           file instanceof File &&
-          (!/\.(mp4|mov)$/i.test(file.name) || file.size > 4000000)
+          (!/\.(mp4|mov)$/i.test(file.name) || file.size > 6000000)
         )
           throw Error(
-            "Choose an MP4 (.mp4) or MOV (.mov) video no larger than 4 MB.",
+            "Choose an MP4 (.mp4) or MOV (.mov) video no larger than 6 MB.",
           );
-        if (!(file instanceof File) || !file.size || file.size > 4000000)
+        if (
+          !(file instanceof File) ||
+          !file.size ||
+          (k !== "video" && file.size > 4000000)
+        )
           throw Error(kinds[k] + " must be under 4 MB.");
       }
       for (const k of files) {
@@ -119,7 +127,16 @@ export default function WarrantyForm({
             "…",
         );
         const upload = new FormData();
-        upload.set("file", data.get(k) as File);
+        const file = data.get(k) as File;
+        if (k === "video" && file.size > 4000000) {
+          const tail = new FormData();
+          tail.set("kind", "video");
+          tail.set("stage", "tail");
+          tail.set("file", file.slice(4000000), "tail.bin");
+          const token = await post(tail);
+          upload.set("tail", token);
+          upload.set("file", file.slice(0, 4000000, file.type), file.name);
+        } else upload.set("file", file);
         upload.set("kind", k);
         const id = await post(upload);
         passed.current[k] = { id, until: Date.now() + 55 * 60000 };
@@ -237,23 +254,31 @@ export default function WarrantyForm({
                   Installation date
                   <input
                     type="date"
-                    className={field}
+                    className={field + " aria-invalid:border-red-600"}
                     name="installed"
                     max={deliveryDate}
-                    onInput={(e) => e.currentTarget.setCustomValidity("")}
+                    aria-invalid={dateError}
+                    aria-describedby={dateError ? errorId + "-date" : undefined}
+                    onChange={(e) =>
+                      setDateError(e.currentTarget.validity.rangeOverflow)
+                    }
                     onInvalid={(e) => {
-                      const input = e.currentTarget;
-                      if (input.validity.rangeOverflow)
-                        input.setCustomValidity(
-                          `Installation date must be on or before delivery (${deliveryDate}).`,
-                        );
+                      if (e.currentTarget.validity.rangeOverflow) {
+                        e.preventDefault();
+                        setDateError(true);
+                        e.currentTarget.focus();
+                      }
                     }}
                     required
                   />
-                  {deliveryDate && (
-                    <span className="mt-1 block text-xs font-normal text-zinc-600">
-                      Choose the delivery date ({deliveryDate}) or an earlier
-                      date.
+                  {dateError && (
+                    <span
+                      id={errorId + "-date"}
+                      role="alert"
+                      className="mt-2 block rounded-xl bg-red-50 p-3 text-sm text-red-800"
+                    >
+                      Installation date cannot be later than the delivery date (
+                      {deliveryDate}).
                     </span>
                   )}
                 </label>
@@ -289,7 +314,7 @@ export default function WarrantyForm({
                 Show the mileage and units clearly.{" "}
                 {ticket &&
                   "Include the affected part and any visible damage. Use an original camera recording. "}
-                Use JPG or PNG photos. Maximum 4 MB per file. Keep faces and
+                Use JPG or PNG photos. Maximum 4 MB per photo. Keep faces and
                 personal documents out of frame.
               </p>
             </div>
@@ -301,7 +326,7 @@ export default function WarrantyForm({
               {kinds[k]}
               {k === "video" && (
                 <span className="mt-1 block text-sm font-medium text-zinc-700">
-                  MP4 (.mp4) or MOV (.mov) · Maximum 4 MB · Under 60 seconds
+                  MP4 (.mp4) or MOV (.mov) · Maximum 6 MB · Under 60 seconds
                 </span>
               )}
               <input
