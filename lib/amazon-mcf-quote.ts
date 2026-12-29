@@ -8,8 +8,8 @@ export async function amazonMcfShippingCents(
   items: { sku: string; quantity: number }[],
   postalRaw: string
 ): Promise<number | null> {
-  // Off until the preview fee is verified against a real Amazon bill (set AMAZON_MCF_QUOTE_ENABLED=true to turn on).
-  if (process.env.AMAZON_MCF_QUOTE_ENABLED !== "true") return null;
+  // On by default; set AMAZON_MCF_QUOTE_ENABLED=false to fall back to the rate table.
+  if (process.env.AMAZON_MCF_QUOTE_ENABLED === "false") return null;
   try {
     const admin = createAdminClient();
     const { data: fs } = await admin
