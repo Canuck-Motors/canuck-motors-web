@@ -871,3 +871,18 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .cm-wp-rev, .cm-wp-dot, .cm-wp-card { animation: none; }
 }
+
+/* Axel intro: the clip shrinks into the corner like a Mac genie, then the button pops out of the same spot */
+@keyframes cm-genie-out {
+  0% { transform: none; opacity: 1; }
+  45% { transform: translate(6%, 10%) scale(0.7, 0.55); opacity: 1; }
+  100% { transform: translate(14%, 26%) scale(0.08, 0.14); opacity: 0; }
+}
+@keyframes cm-genie-in {
+  0% { transform: translate(10%, 40%) scale(0.2, 0.3); opacity: 0; }
+  60% { transform: scale(1.06, 0.96); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+.cm-genie-out { transform-origin: 90% 92%; animation: cm-genie-out 0.48s cubic-bezier(0.55, 0, 0.8, 0.4) forwards; pointer-events: none; }
+.cm-genie-in { transform-origin: 90% 92%; animation: cm-genie-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) 0.22s backwards; }
+@media (prefers-reduced-motion: reduce) { .cm-genie-out, .cm-genie-in { animation: none; } }

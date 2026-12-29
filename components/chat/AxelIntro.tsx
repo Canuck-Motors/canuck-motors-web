@@ -10,12 +10,27 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
   const player = useRef<HTMLVideoElement>(null);
   const [show, setShow] = useState(false);
   const [ready, setReady] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef(0);
+  const close = () => {
+    if (leaveTimer.current) return;
+    setLeaving(true);
+    leaveTimer.current = window.setTimeout(() => {
+      leaveTimer.current = 0;
+      setShow(false);
+      setLeaving(false);
+    }, 480);
+  };
+  const closeRef = useRef(close);
+  closeRef.current = close;
 
-  const active = show && ready;
+  const active = show && ready && !leaving;
+  const activeRef = useRef(onActive);
+  activeRef.current = onActive;
   useEffect(() => {
-    onActive?.(active);
-    return () => onActive?.(false);
-  }, [active, onActive]);
+    activeRef.current?.(active);
+  }, [active]);
+  useEffect(() => () => activeRef.current?.(false), []);
 
   useEffect(() => {
     setShow(false);
@@ -43,7 +58,7 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
     const video = player.current;
     if (!show || !video) return;
     let active = true;
-    const dismiss = () => setShow(false);
+    const dismiss = () => closeRef.current();
     let timer = window.setTimeout(dismiss, 10000);
     const playing = () => {
       setReady(true);
@@ -78,7 +93,7 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
   return (
     <div
       hidden={!ready}
-      className="fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-2 z-50 w-[min(64vw,15rem,44dvh)] motion-reduce:hidden sm:bottom-3 sm:right-3"
+      className={`fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-2 z-50 w-[min(64vw,15rem,44dvh)] motion-reduce:hidden sm:bottom-3 sm:right-3 ${leaving ? "cm-genie-out" : ""}`}
     >
       <button type="button" onClick={onOpen} aria-label="Hi! I'm Axel 👋 How can I help you today? Open chat"
         className="block w-full rounded-3xl focus-visible:outline-brand">
@@ -93,7 +108,7 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
           className="pointer-events-none aspect-square w-full rounded-3xl object-contain drop-shadow-lg"
         />
       </button>
-      <button type="button" aria-label="Dismiss Axel introduction" onClick={() => setShow(false)}
+      <button type="button" aria-label="Dismiss Axel introduction" onClick={close}
         className="absolute -top-5 right-0 grid h-8 w-8 place-items-center rounded-full bg-white text-black shadow-md hover:text-brand">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           <path d="m3 3 10 10M13 3 3 13" />
