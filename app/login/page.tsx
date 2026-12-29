@@ -35,8 +35,7 @@ export default function LoginPage() {
       return;
     }
 
-    const next = new URLSearchParams(window.location.search).get("next") || "";
-    window.location.assign(/^\/account\/orders\/[0-9a-f-]{36}\/warranty$/i.test(next) ? next : "/");
+    window.location.assign("/");
   };
 
   return (
