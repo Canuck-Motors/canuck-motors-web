@@ -901,8 +901,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     --hp-pad-w: clamp(160px, 48vw, 250px);
   }
 }
-.cm-hp-root.cm-hp-cat { --hp-x: 50%; --hp-dy: 40px; }
-@media (max-width: 767px) { .cm-hp-root.cm-hp-cat { --hp-x: 70%; --hp-dy: 20px; } }
+.cm-hp-root.cm-hp-cat { --hp-x: 81%; --hp-dy: 0px; --hp-up: clamp(200px, 21vw, 380px); --hp-pump-w: clamp(180px, 20vw, 360px); --hp-pad-w: clamp(260px, 31vw, 560px); }
+@media (max-width: 767px) { .cm-hp-root.cm-hp-cat { --hp-x: 70%; --hp-dy: 20px; --hp-up: 120px; --hp-pump-w: clamp(105px, 33vw, 170px); --hp-pad-w: clamp(160px, 48vw, 250px); } }
 .cm-hp-set { position: absolute; inset: 0; transition: opacity 0.4s ease, transform 0.4s ease; transform-origin: var(--hp-x) var(--hp-up); }
 .cm-hp-back { z-index: 0; }
 .cm-hp-front { z-index: 2; }
