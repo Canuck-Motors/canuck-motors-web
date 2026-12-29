@@ -68,6 +68,49 @@ async function shrink(file: File): Promise<Blob | null> {
   }
 }
 
+// Picks evenly spaced still frames from a video, right in the browser.
+async function extractFrames(file: File, count = 6): Promise<Blob[]> {
+  const url = URL.createObjectURL(file);
+  try {
+    const v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "auto";
+    v.src = url;
+    await new Promise<void>((res, rej) => {
+      v.onloadedmetadata = () => res();
+      v.onerror = () => rej(new Error("decode"));
+    });
+    const d = v.duration;
+    if (!Number.isFinite(d) || d <= 0) throw new Error("decode");
+    const c = document.createElement("canvas");
+    const scale = Math.min(1, 720 / Math.max(v.videoWidth || 720, v.videoHeight || 720));
+    c.width = Math.max(2, Math.round((v.videoWidth || 720) * scale));
+    c.height = Math.max(2, Math.round((v.videoHeight || 720) * scale));
+    const ctx = c.getContext("2d")!;
+    const out: Blob[] = [];
+    for (let i = 0; i < count; i++) {
+      v.currentTime = Math.min(d - 0.05, (d * (i + 0.5)) / count);
+      await new Promise<void>((res, rej) => {
+        v.onseeked = () => res();
+        v.onerror = () => rej(new Error("decode"));
+      });
+      ctx.drawImage(v, 0, 0, c.width, c.height);
+      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.85));
+      if (!blob) throw new Error("decode");
+      out.push(blob);
+    }
+    return out;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function sha256(file: File) {
+  const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function validate(k: Kind, file: File): Pick<Info, "error"> {
   if (k === "video") {
     if (!/\.(mp4|mov)$/i.test(file.name))
@@ -288,7 +331,7 @@ export default function WarrantyForm({
           "We couldn’t finish this step. Please try again in a few minutes.",
         );
       if (!res.ok) throw Error(json.error || "Please retry.");
-      return json.id;
+      return json;
     }
     setError("");
     setFailedFile(null);
@@ -330,14 +373,32 @@ export default function WarrantyForm({
           tail.set("kind", k);
           tail.set("stage", "tail");
           tail.set("file", file.slice(CHUNK), "tail.bin");
-          const token = await post(tail);
+          const token = (await post(tail)).id;
           upload.set("tail", token);
           upload.set("file", file.slice(0, CHUNK, file.type), file.name);
         } else upload.set("file", file);
+        if (k === "video") {
+          setBusy("Checking video frames…");
+          let frames: Blob[];
+          try {
+            frames = await extractFrames(file);
+          } catch {
+            throw Error(
+              "We couldn’t read this video in your browser. Try Chrome or Safari, or record again as MP4 (iPhone: Settings → Camera → Formats → Most Compatible).",
+            );
+          }
+          const check = new FormData();
+          check.set("check", "frames");
+          check.set("kind", "video");
+          check.set("hash", await sha256(file));
+          frames.forEach((b, i) => check.append("frames", b, "frame" + i + ".jpg"));
+          upload.set("screen", (await post(check)).token);
+          setBusy("Uploading video…");
+        }
         upload.set("kind", k);
         if ((k === "odometer" || k === "baseline") && kmNum !== null)
           upload.set("km", String(kmNum));
-        const id = await post(upload);
+        const id = (await post(upload)).id;
         passed.current[k] = { id, until: Date.now() + 55 * 60000 };
         data.set(k, id);
       }

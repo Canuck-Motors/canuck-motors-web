@@ -5,6 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { actor, bucket, enabled, orderInfo, validTicket } from "@/lib/warranty";
 import { flushWarranty } from "@/lib/warranty-mail";
 import { screen, InputError } from "@/lib/warranty-screen";
+import { createHash } from "node:crypto";
+import { signFrames, verifyFrames } from "@/lib/warranty-frames";
 import { readOdometer, odometerMatches, odometerMessage } from "@/lib/warranty-odometer";
 import {
   actions,
@@ -67,6 +69,7 @@ async function upload(
   stage: boolean,
   token?: string,
   enteredKm?: number,
+  frameToken?: string,
 ) {
   const db = createAdminClient();
   if ((stage || token) && kind === "label")
@@ -158,7 +161,15 @@ async function upload(
     .single();
   if (e) throw e;
   // Send bytes to the classifier first. A failed scan leaves only a rate-limit record.
-  const score = kind === "label" ? null : await screen(file, kind === "video");
+  let score: number | null;
+  if (kind === "label") score = null;
+  else if (kind === "video" && process.env.SIGHTENGINE_VIDEO_API !== "true") {
+    // Free plan: the passing frame check is bound to this exact file by its hash.
+    const hash = createHash("sha256")
+      .update(Buffer.from(await file.arrayBuffer()))
+      .digest("hex");
+    score = verifyFrames(frameToken, { u: user, i: item_id, n: unit, h: hash });
+  } else score = await screen(file, kind === "video");
   if ((kind === "odometer" || kind === "baseline") && enteredKm !== undefined) {
     const read = await readOdometer(Buffer.from(await file.arrayBuffer()));
     if (read.ok && !odometerMatches(enteredKm, read.km))
@@ -230,6 +241,42 @@ export async function POST(req: Request) {
           409,
         );
     }
+    if (body.check === "frames") {
+      if (admin || !record || body.consent !== "yes") return unavailable();
+      const hash = String(body.hash || "");
+      const frames = f.getAll("frames");
+      if (
+        !/^[0-9a-f]{64}$/.test(hash) ||
+        frames.length < 3 ||
+        frames.length > 8 ||
+        !frames.every((x): x is File => x instanceof File && x.size > 0 && x.size < 700000)
+      )
+        return fail("We couldn’t read frames from this video. Try a different recording.");
+      for (const fr of frames as File[]) {
+        const head = Buffer.from(await fr.slice(0, 3).arrayBuffer());
+        if (head.toString("hex") !== "ffd8ff")
+          return fail("We couldn’t read frames from this video. Try a different recording.");
+      }
+      const now = Date.now();
+      const key = "frames:" + user;
+      const hits = (ocrHits.get(key) ?? []).filter((t) => now - t < 3600000);
+      if (hits.length >= 12) return fail("Too many video checks. Try again later.", 429);
+      ocrHits.set(key, [...hits, now]);
+      const scores = await Promise.all(
+        (frames as File[]).map((fr) =>
+          screen(fr, false).catch((e) => {
+            if (e instanceof InputError && /AI-generated/.test(e.message))
+              throw new InputError(
+                "Video not accepted. This video may be AI-generated. Record the actual part and the problem with your phone or camera, then upload the original recording.",
+              );
+            throw e;
+          }),
+        ),
+      );
+      return Response.json({
+        token: signFrames({ u: user, i: item, n: unit, h: hash }, Math.max(...scores)),
+      });
+    }
     if (body.file instanceof File) {
       const allowed = admin
         ? record?.status === "submitted"
@@ -254,6 +301,7 @@ export async function POST(req: Request) {
         body.stage === "tail",
         typeof body.tail === "string" ? body.tail : undefined,
         /^\d{1,7}$/.test(String(body.km ?? "")) ? Number(body.km) : undefined,
+        typeof body.screen === "string" ? body.screen : undefined,
       );
     }
     const db = createAdminClient();
