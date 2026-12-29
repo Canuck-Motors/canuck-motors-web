@@ -1,5 +1,6 @@
 "use client";
 
+import HeroProducts from "@/components/HeroProducts";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ChevronDown } from "lucide-react";
 import LoadingAnimation from "@/components/LoadingAnimation";
@@ -595,8 +596,10 @@ export function Hero() {
           </div>
         </div>
 
-        {/* Finder card */}
-        <div className="mt-6 overflow-hidden rounded-[30px] border border-white/20 sm:mt-10 bg-black/40 shadow-[0_30px_80px_rgba(0,0,0,0.35)] backdrop-blur-[6px] md:mt-12">
+        {/* Finder card (wrapper holds the 3D product layers that come out in front of it) */}
+        <div className="relative z-10">
+        <HeroProducts />
+        <div className="relative z-[1] mt-6 overflow-hidden rounded-[30px] border border-white/20 sm:mt-10 bg-black/40 shadow-[0_30px_80px_rgba(0,0,0,0.35)] backdrop-blur-[6px] md:mt-12">
           <div className="border-b border-black/5 bg-[linear-gradient(90deg,#0d0d0d,#181818)] px-6 py-5 text-white md:px-8">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -794,6 +797,7 @@ export function Hero() {
             </p>
           )}
           </div>
+        </div>
         </div>
       </div>
     </section>

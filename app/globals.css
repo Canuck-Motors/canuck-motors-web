@@ -878,3 +878,129 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 }
 .cm-axel-arrive { animation: cm-axel-arrive .32s ease-out; }
 @media (prefers-reduced-motion: reduce) { .cm-axel-arrive { animation: none; } }
+
+/* ------------------------------------------------------------------
+   Home hero: 3D water pump and brake pad that come out in front of the finder card.
+   14 s loop: pump 0-7 s, brake pad 7-14 s. Percent = seconds / 14.
+   Each product has a BACK copy (under the card, dim) and a FRONT copy (over the card); they cross-fade.
+   ------------------------------------------------------------------ */
+.cm-hp-root {
+  --hp-x: 74%;
+  --hp-up: clamp(150px, 17vw, 300px);
+  --hp-dy: 14px;
+  --hp-pump-w: clamp(150px, 17vw, 300px);
+  --hp-pad-w: clamp(230px, 30vw, 480px);
+  top: calc(var(--hp-up) * -1);
+}
+@media (max-width: 767px) {
+  .cm-hp-root {
+    --hp-x: 70%;
+    --hp-up: 120px;
+    --hp-dy: 8px;
+    --hp-pump-w: clamp(105px, 33vw, 170px);
+    --hp-pad-w: clamp(160px, 48vw, 250px);
+  }
+}
+.cm-hp-set { position: absolute; inset: 0; transition: opacity 0.4s ease, transform 0.4s ease; transform-origin: var(--hp-x) var(--hp-up); }
+.cm-hp-back { z-index: 0; }
+.cm-hp-front { z-index: 2; }
+/* hovering or focusing the finder: products move back and fade to 15%, and come back 2 s after the customer is done */
+[data-hp-hover] .cm-hp-set,
+[data-hp-focus] .cm-hp-set { opacity: 0.15; transform: scale(0.9); }
+.cm-hp-set { transition: opacity 0.6s ease 2s, transform 0.6s ease 2s; }
+[data-hp-hover] .cm-hp-set,
+[data-hp-focus] .cm-hp-set { transition: opacity 0.4s ease, transform 0.4s ease; }
+
+.cm-hp-item { position: absolute; left: var(--hp-x); top: calc(var(--hp-up) + var(--hp-dy)); transform: translate(-50%, -50%); opacity: 0; }
+.cm-hp-pump-item { width: var(--hp-pump-w); }
+.cm-hp-pad-item { width: var(--hp-pad-w); }
+.cm-hp-mv { position: relative; will-change: transform, filter; }
+.cm-hp-persp { perspective: 1100px; filter: drop-shadow(0 0 9px rgba(214, 40, 40, 0.38)) drop-shadow(0 14px 18px rgba(0, 0, 0, 0.5)); }
+.cm-hp-stage { position: relative; transform-style: preserve-3d; }
+.cm-hp-face, .cm-hp-slice { display: block; width: 100%; height: auto; user-select: none; }
+.cm-hp-slice { position: absolute; left: 0; top: 0; }
+.cm-hp-sheen {
+  position: absolute; inset: 0; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat;
+  background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, 0.5) 50%, transparent 62%); background-size: 260% 100%; background-position: 200% 0;
+  mix-blend-mode: soft-light;
+}
+.cm-hp-sh { position: absolute; left: 50%; top: 84%; width: 105%; height: 34%; margin-left: -52.5%; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.75), transparent 70%); filter: blur(7px); opacity: 0; }
+
+.cm-hp-pump-item, .cm-hp-pad-item, .cm-hp-mv, .cm-hp-stage, .cm-hp-sheen, .cm-hp-sh { animation-duration: 14s; animation-iteration-count: infinite; animation-timing-function: linear; }
+
+.cm-hp-back .cm-hp-pump-item { animation-name: cm-hp-pump-ob; }
+.cm-hp-front .cm-hp-pump-item { animation-name: cm-hp-pump-of; }
+.cm-hp-back .cm-hp-pad-item { animation-name: cm-hp-pad-ob; }
+.cm-hp-front .cm-hp-pad-item { animation-name: cm-hp-pad-of; }
+.cm-hp-pump-mv { animation-name: cm-hp-pump-mv; }
+.cm-hp-pad-mv { animation-name: cm-hp-pad-mv; }
+.cm-hp-pump-stage { animation-name: cm-hp-pump-rot; }
+.cm-hp-pad-stage { animation-name: cm-hp-pad-rot; }
+.cm-hp-pump-stage .cm-hp-sheen { animation-name: cm-hp-pump-sheen; }
+.cm-hp-pad-stage .cm-hp-sheen { animation-name: cm-hp-pad-sheen; }
+.cm-hp-sh-pump { animation-name: cm-hp-sh-pump; }
+.cm-hp-sh-pad { animation-name: cm-hp-sh-pad; }
+.cm-hp-root[data-paused] *, .cm-hp-root[data-paused] { animation-play-state: paused !important; }
+
+@keyframes cm-hp-pump-ob { 0% { opacity: 0; } 5.7% { opacity: 0.5; } 14.3% { opacity: 0.5; } 26% { opacity: 0; } 40% { opacity: 0; } 46% { opacity: 0.4; } 50%, 100% { opacity: 0; } }
+@keyframes cm-hp-pump-of { 0%, 17% { opacity: 0; } 27%, 39.3% { opacity: 1; } 46%, 100% { opacity: 0; } }
+@keyframes cm-hp-pad-ob { 0%, 50% { opacity: 0; } 53%, 56% { opacity: 0.5; } 59.5%, 89.3% { opacity: 0; } 92%, 97% { opacity: 0.4; } 100% { opacity: 0; } }
+@keyframes cm-hp-pad-of { 0%, 52% { opacity: 0; } 59%, 89.3% { opacity: 1; } 96%, 100% { opacity: 0; } }
+
+@keyframes cm-hp-pump-mv {
+  0% { transform: translate(10%, -34%) scale(0.5); filter: blur(3px) brightness(0.55); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  14.3% { transform: translate(8%, -26%) scale(0.55); filter: blur(2.5px) brightness(0.6); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  32.1% { transform: translate(0, 0) scale(1.3); filter: blur(0) brightness(1.05); animation-timing-function: ease-in-out; }
+  39.3% { transform: translate(0, -2.5%) scale(1.33); filter: blur(0) brightness(1.05); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  50%, 100% { transform: translate(10%, -34%) scale(0.5); filter: blur(3px) brightness(0.55); }
+}
+@keyframes cm-hp-pump-rot {
+  0% { transform: rotateX(6deg) rotateY(-24deg); animation-timing-function: ease-in-out; }
+  14.3% { transform: rotateX(6deg) rotateY(-16deg); animation-timing-function: ease-in-out; }
+  32.1% { transform: rotateX(5deg) rotateY(10deg); animation-timing-function: ease-in-out; }
+  39.3% { transform: rotateX(5deg) rotateY(18deg); animation-timing-function: ease-in-out; }
+  50%, 100% { transform: rotateX(6deg) rotateY(30deg); }
+}
+@keyframes cm-hp-pad-mv {
+  0%, 50% { transform: translate(10%, -34%) scale(0.5); filter: blur(3px) brightness(0.55); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  55.7% { transform: translate(8%, -24%) scale(0.58); filter: blur(2.5px) brightness(0.62); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  60.7% { transform: translate(0, 0) scale(1.12); filter: blur(0) brightness(1.05); animation-timing-function: ease-in-out; }
+  75% { transform: translate(0, -2%) scale(1.14); filter: blur(0) brightness(1.05); animation-timing-function: ease-in-out; }
+  89.3% { transform: translate(0, 0) scale(1.12); filter: blur(0) brightness(1.05); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  100% { transform: translate(10%, -34%) scale(0.5); filter: blur(3px) brightness(0.55); }
+}
+/* brake pad: logo faces the viewer at the start and the end of the turn; tilted so its thickness shows; limited to +/-35 degrees */
+@keyframes cm-hp-pad-rot {
+  0%, 50% { transform: rotateX(-13deg) rotateY(-30deg); animation-timing-function: ease-in-out; }
+  55.7% { transform: rotateX(-13deg) rotateY(-20deg); animation-timing-function: ease-in-out; }
+  60.7% { transform: rotateX(-13deg) rotateY(0deg); animation-timing-function: ease-in-out; }
+  68% { transform: rotateX(-13deg) rotateY(35deg); animation-timing-function: ease-in-out; }
+  82% { transform: rotateX(-13deg) rotateY(-35deg); animation-timing-function: ease-in-out; }
+  89.3% { transform: rotateX(-13deg) rotateY(0deg); animation-timing-function: ease-in-out; }
+  100% { transform: rotateX(-13deg) rotateY(22deg); }
+}
+@keyframes cm-hp-pump-sheen { 0%, 25% { background-position: 200% 0; } 44%, 100% { background-position: -80% 0; } }
+@keyframes cm-hp-pad-sheen { 0%, 60% { background-position: 200% 0; } 89%, 100% { background-position: -80% 0; } }
+@keyframes cm-hp-sh-pump {
+  0%, 17% { opacity: 0; transform: scale(0.4); }
+  27% { opacity: 0.35; transform: scale(0.9); }
+  32.1% { opacity: 0.8; transform: scale(1.3); }
+  39.3% { opacity: 0.8; transform: scale(1.33); }
+  46%, 100% { opacity: 0; transform: scale(0.8); }
+}
+@keyframes cm-hp-sh-pad {
+  0%, 52% { opacity: 0; transform: scale(0.4); }
+  59% { opacity: 0.3; transform: scale(0.9); }
+  60.7% { opacity: 0.7; transform: scale(1.1); }
+  89.3% { opacity: 0.7; transform: scale(1.1); }
+  96%, 100% { opacity: 0; transform: scale(0.8); }
+}
+
+/* reduced motion: a still pump sits behind the card */
+@media (prefers-reduced-motion: reduce) {
+  .cm-hp-front, .cm-hp-pad-item { display: none; }
+  .cm-hp-pump-item, .cm-hp-mv, .cm-hp-stage, .cm-hp-sheen { animation: none !important; }
+  .cm-hp-back .cm-hp-pump-item { opacity: 0.5; }
+  .cm-hp-pump-mv { transform: translate(6%, -20%) scale(0.8); filter: brightness(0.7); }
+  .cm-hp-pump-stage { transform: rotateX(6deg) rotateY(-12deg); }
+}
