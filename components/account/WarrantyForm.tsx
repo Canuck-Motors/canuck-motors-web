@@ -831,8 +831,10 @@ export default function WarrantyForm({
             stage={stage}
             message={busy}
             steps={[
-              ...files.map((k) => "Checking " + kinds[k].toLowerCase()),
-              adminStatus ? "Saving update and sending emails" : ticket ? "Saving your claim" : "Saving your registration",
+              ...files.map((k) =>
+                (k === "video" ? "Reviewing " : "Inspecting ") + kinds[k].toLowerCase(),
+              ),
+              adminStatus ? "Saving update and sending emails" : ticket ? "Filing your claim" : "Registering your part",
             ]}
           />
         )}
