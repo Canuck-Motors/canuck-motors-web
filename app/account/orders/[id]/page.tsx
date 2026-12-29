@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import WarrantyWindow from "@/components/account/WarrantyWindow";
-import { enabled as warrantyEnabled, orderInfo } from "@/lib/warranty";
+import { enabled as warrantyEnabled, localWarrantyPreview, orderInfo } from "@/lib/warranty";
 import type { Metadata } from "next";
 import { grandTotal, storedTaxLines } from "@/lib/order-totals";
 import UberTracking from "@/components/uber/UberTracking";
@@ -207,7 +207,7 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
   };
 
-  const warranty = warrantyEnabled()
+  const warranty = (localWarrantyPreview || warrantyEnabled())
     ? await orderInfo(order.id, authData.user.id).catch(() => null)
     : null;
   const now = Date.now();
@@ -479,6 +479,11 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
 
             {order.delivery_method === "uber" && order.fulfillment_status !== "delivered" && <UberTracking orderId={order.id} />}
 
+            {localWarrantyPreview && !warranty && order.fulfillment_status === "delivered" && (
+              <p className="mt-5 rounded-xl bg-amber-50 p-4 text-sm">
+                Warranty lookup failed. Check that NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local belong to the same dev project and that the warranty migration has run.
+              </p>
+            )}
             {warranty?.eligible && (warranty.invite || warranty.units.some(u => u.record) || !order.delivered_on) && (
               <section className="mt-5 rounded-2xl border border-zinc-200 bg-white p-5">
                 <h2 className="font-bold text-ink">Product warranty</h2>
@@ -487,7 +492,7 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                 ) : (
                   <WarrantyWindow deadline={warranty.invite ? warranty.delivered + 604800000 : 0}>
                   <Link href={`/account/orders/${order.id}/warranty`} className="mt-2 inline-block font-bold text-brand hover:underline">
-                    {warranty.invite ? "Register or manage warranty" : "View warranty and claims"} →
+                    {warranty.invite ? (warrantyEnabled() ? "Register or manage warranty" : "Preview warranty registration") : "View warranty and claims"} →
                   </Link>
                   </WarrantyWindow>
                 )}

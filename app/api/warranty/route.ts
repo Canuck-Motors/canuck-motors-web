@@ -1,10 +1,17 @@
+import { sealTail, joinVideo } from "@/lib/warranty-parts";
 import { after } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { actor, bucket, enabled, orderInfo, validTicket } from "@/lib/warranty";
 import { flushWarranty } from "@/lib/warranty-mail";
 import { screen, InputError } from "@/lib/warranty-screen";
-import { actions, kinds, type Kind, type Status } from "@/lib/warranty-model";
+import {
+  actions,
+  installationError,
+  kinds,
+  type Kind,
+  type Status,
+} from "@/lib/warranty-model";
 
 const uuid = z.string().uuid();
 const base = z.object({
@@ -39,10 +46,7 @@ const claim = z.object({
   video: uuid,
   issue: z.string().trim().min(10).max(2000),
   km,
-  installed: z
-    .string()
-    .date()
-    .refine((s) => s <= new Date().toISOString().slice(0, 10)),
+  installed: z.string().date(),
 });
 const fail = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
@@ -58,10 +62,73 @@ async function upload(
   user: string,
   item_id: number,
   unit: number,
+  stage: boolean,
+  token?: string,
 ) {
   const db = createAdminClient();
+  if ((stage || token) && kind !== "video")
+    throw new InputError("Invalid upload.");
   if (!file.size || file.size > 4000000)
-    throw new InputError("Each file must be under 4 MB.");
+    throw new InputError(
+      "Choose a video up to 6 MB or a photo or PDF up to 4 MB.",
+    );
+  const { count, error } = await db
+    .from("warranty_files")
+    .select("id", { count: "exact", head: true })
+    .eq("owner_id", user)
+    .gt("created_at", new Date(Date.now() - 3600000).toISOString());
+  if (error || count === null || count >= (kind === "label" ? 150 : 36))
+    throw new InputError(
+      "Upload limit reached. Try again later or contact support.",
+    );
+
+  const tempMime = "application/octet-stream";
+  if (stage) {
+    if (file.size > 2000000 || token)
+      throw new InputError("Choose a video up to 6 MB.");
+    const { bytes, key } = sealTail(Buffer.from(await file.arrayBuffer()));
+    const { data: pending, error: err } = await db
+      .from("warranty_files")
+      .insert({ owner_id: user, item_id, unit, kind, mime: tempMime })
+      .select("id")
+      .single();
+    if (err) throw err;
+    const { error: saveError } = await db.storage
+      .from(bucket)
+      .upload(pending.id, bytes, { contentType: tempMime, upsert: false });
+    if (saveError) throw saveError;
+    return Response.json({ id: pending.id + "." + key });
+  }
+  if (token) {
+    const [id, key] = token.split(".");
+    const retry = "The video upload was interrupted. Please try again.";
+    if (!uuid.safeParse(id).success || !key || key.length !== 43)
+      throw new InputError(retry);
+    const { data: pending } = await db
+      .from("warranty_files")
+      .select("id")
+      .eq("id", id)
+      .eq("owner_id", user)
+      .eq("item_id", item_id)
+      .eq("unit", unit)
+      .eq("kind", "video")
+      .eq("mime", tempMime)
+      .eq("ready", false)
+      .eq("attached", false)
+      .gt("created_at", new Date(Date.now() - 600000).toISOString())
+      .maybeSingle();
+    if (!pending) throw new InputError(retry);
+    const storage = db.storage.from(bucket);
+    try {
+      const { data } = await storage.download(id);
+      if (!data) throw new InputError(retry);
+      file = joinVideo(file, Buffer.from(await data.arrayBuffer()), key);
+    } catch {
+      throw new InputError(retry);
+    } finally {
+      await storage.remove([id]);
+    }
+  }
   const head = Buffer.from(await file.slice(0, 16).arrayBuffer());
   const mime =
     kind === "label" && head.toString("ascii", 0, 5) === "%PDF-"
@@ -80,15 +147,6 @@ async function upload(
   if (!mime || mime !== file.type)
     throw new InputError(
       "Check the file type. Use JPG or PNG photos, MP4 or MOV video, or a PDF for postage.",
-    );
-  const { count, error } = await db
-    .from("warranty_files")
-    .select("id", { count: "exact", head: true })
-    .eq("owner_id", user)
-    .gt("created_at", new Date(Date.now() - 3600000).toISOString());
-  if (error || count === null || count >= (kind === "label" ? 150 : 36))
-    throw new InputError(
-      "Upload limit reached. Try again later or contact support.",
     );
   const { data: row, error: e } = await db
     .from("warranty_files")
@@ -115,7 +173,10 @@ export async function POST(req: Request) {
     if (req.headers.get("origin") !== new URL(req.url).origin)
       return fail("Invalid origin", 403);
     if (Number(req.headers.get("content-length")) > 4100000)
-      return fail("Keep each file below 4 MB.", 413);
+      return fail(
+        "Upload too large. Choose a video up to 6 MB or a photo or PDF up to 4 MB.",
+        413,
+      );
     const f = await req.formData();
     const body = Object.fromEntries(f);
     const admin = body.admin === "1";
@@ -159,7 +220,15 @@ export async function POST(req: Request) {
         (!admin && body.consent !== "yes")
       )
         return unavailable();
-      return await upload(body.file, kind, user, item, unit);
+      return await upload(
+        body.file,
+        kind,
+        user,
+        item,
+        unit,
+        body.stage === "tail",
+        typeof body.tail === "string" ? body.tail : undefined,
+      );
     }
     const db = createAdminClient();
     let result;
@@ -184,10 +253,12 @@ export async function POST(req: Request) {
         .update(patch)
         .eq("id", record.id)
         .eq("status", record.status)
-        .select("id")
+        .select("id,status")
         .single();
     } else if (record) {
       const data = claim.parse(body);
+      const dateError = installationError(data.installed, state.delivered);
+      if (dateError) return fail(dateError);
       if (data.km < record.baseline_km)
         return fail(
           "The current reading is below registration mileage. Contact support if the odometer changed.",
@@ -206,7 +277,7 @@ export async function POST(req: Request) {
         .eq("id", record.id)
         .eq("owner_id", user)
         .eq("status", "registered")
-        .select("id")
+        .select("id,status")
         .single();
     } else {
       result = await db
@@ -221,17 +292,18 @@ export async function POST(req: Request) {
           baseline_km: km.parse(body.km),
           baseline: uuid.parse(body.baseline),
         })
-        .select("id")
+        .select("id,status")
         .single();
     }
-    if (result.error || !result.data)
+    if (result.error || !result.data?.id || !result.data.status)
       return fail(
         "Couldn’t save this update. Check the registration deadline and refresh before trying again.",
         409,
       );
-    const id = result.data.id;
+    // Only schedule the event committed by this successful transition.
+    const { id, status } = result.data;
     after(async () => {
-      await flushWarranty(id);
+      await flushWarranty(id, status);
     });
     return Response.json({ id });
   } catch (e) {
@@ -278,6 +350,21 @@ export async function GET(req: Request) {
     .eq("attached", true)
     .maybeSingle();
   if (!file) return fail("Unavailable", 404);
+  if (kind === "video") {
+    // Serve playback and byte-range requests directly from private storage.
+    const { data: link } = await db.storage
+      .from(bucket)
+      .createSignedUrl(r[kind], 300);
+    if (!link) return fail("Unavailable", 404);
+    return new Response(null, {
+      status: 307,
+      headers: {
+        Location: link.signedUrl,
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
+  }
   const { data } = await db.storage.from(bucket).download(r[kind]);
   if (!data) return fail("Unavailable", 404);
   return new Response(data, {
