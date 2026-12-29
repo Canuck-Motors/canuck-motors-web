@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
+import HeroProducts from "@/components/HeroProducts";
 
 export const metadata: Metadata = {
   title: "Auto Part Categories",
@@ -72,7 +73,10 @@ export default async function CategoriesPage() {
           <div className="cm-stripe h-1 w-full" />
         </section>
 
-        <section className="cm-container py-12 md:py-16">
+        {/* 3D water pump and brake pad come out of the banner and over the category cards */}
+        <div className="relative z-10">
+        <HeroProducts className="cm-hp-cat" calmOn=".cm-cat-card" />
+        <section className="cm-container relative z-[1] py-12 md:py-16">
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {categories.map((category, index) => (
               <Link
@@ -115,6 +119,7 @@ export default async function CategoriesPage() {
             ))}
           </div>
         </section>
+        </div>
       </main>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(itemList) }} />
     </>

@@ -45,7 +45,7 @@ function Product({ kind, front }: { kind: "pump" | "pad"; front: boolean }) {
   );
 }
 
-export default function HeroProducts() {
+export default function HeroProducts({ className = "", calmOn }: { className?: string; calmOn?: string }) {
   const root = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -71,14 +71,20 @@ export default function HeroProducts() {
 
     // Calm mode: fade the products back while the finder is hovered, touched or focused (resumes 2 s later, see CSS)
     const set = (name: string, on: boolean) => (on ? host.setAttribute(name, "") : host.removeAttribute(name));
-    const enter = () => set("data-hp-hover", true);
-    const leave = () => set("data-hp-hover", false);
-    const focusIn = () => set("data-hp-focus", true);
+    // calmOn: only these elements (for example the category cards) calm the products; default is the whole host
+    const inside = (t: EventTarget | null) => !calmOn || Boolean((t as Element | null)?.closest?.(calmOn));
+    const enter = (e: Event) => inside(e.target) && set("data-hp-hover", true);
+    const leave = (e: Event) => inside(e.target) && set("data-hp-hover", false);
+    const focusIn = (e: Event) => inside(e.target) && set("data-hp-focus", true);
     const focusOut = (e: FocusEvent) => {
-      if (!host.contains(e.relatedTarget as Node | null)) set("data-hp-focus", false);
+      if (!inside(e.target)) return;
+      const next = e.relatedTarget as Element | null;
+      if (!next || !host.contains(next) || !inside(next)) set("data-hp-focus", false);
     };
-    host.addEventListener("pointerenter", enter);
-    host.addEventListener("pointerleave", leave);
+    const evIn = calmOn ? "pointerover" : "pointerenter";
+    const evOut = calmOn ? "pointerout" : "pointerleave";
+    host.addEventListener(evIn, enter);
+    host.addEventListener(evOut, leave);
     host.addEventListener("focusin", focusIn);
     host.addEventListener("focusout", focusOut);
 
@@ -93,17 +99,17 @@ export default function HeroProducts() {
     document.addEventListener("visibilitychange", apply);
 
     return () => {
-      host.removeEventListener("pointerenter", enter);
-      host.removeEventListener("pointerleave", leave);
+      host.removeEventListener(evIn, enter);
+      host.removeEventListener(evOut, leave);
       host.removeEventListener("focusin", focusIn);
       host.removeEventListener("focusout", focusOut);
       io.disconnect();
       document.removeEventListener("visibilitychange", apply);
     };
-  }, []);
+  }, [calmOn]);
 
   return (
-    <div ref={root} className="cm-hp-root pointer-events-none absolute inset-x-0 bottom-0" aria-hidden="true">
+    <div ref={root} className={`cm-hp-root pointer-events-none absolute inset-x-0 bottom-0 ${className}`} aria-hidden="true">
       {ready && (
         <>
           <div className="cm-hp-set cm-hp-back">
