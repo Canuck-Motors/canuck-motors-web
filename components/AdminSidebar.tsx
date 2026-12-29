@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminNavLinks } from "@/components/AdminNavLinks";
 import { TO_SHIP_STATUSES } from "@/lib/order-flow";
 
@@ -30,7 +31,8 @@ export async function AdminSidebar() {
         .select("id", { count: "exact", head: true })
         .eq("payment_status", "paid")
         .in("status", TO_SHIP_STATUSES),
-      supabase
+      // Warranty tables are service-role only, so the staff client can't read them.
+      createAdminClient()
         .from("warranties")
         .select("id", { count: "exact", head: true })
         .in("status", ["submitted", "received"]),
