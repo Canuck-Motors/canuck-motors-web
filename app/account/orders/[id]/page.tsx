@@ -508,12 +508,26 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                 {(() => {
                   const regs = warranty.units.filter((u) => u.record);
                   const all = regs.length === warranty.units.length;
+                  const claims = regs.filter((u) => u.record!.status !== "registered");
                   const first = regs
                     .map((u) => new Date(u.record!.registered_at).getTime())
                     .sort((a, b) => a - b)[0];
                   return (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2 className="font-bold text-ink">Product warranty</h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                      {claims.length > 0 && (
+                        <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
+                          {claims.length === 1
+                            ? `Claim · ${warrantyStages[claims[0].record!.status as WarrantyStatus][0]} · ${new Date(
+                                claims[0].record!.claimed_at || claims[0].record!.registered_at,
+                              ).toLocaleDateString("en-CA", {
+                                dateStyle: "medium",
+                                timeZone: "America/Vancouver",
+                              })}`
+                            : `${claims.length} claims`}
+                        </span>
+                      )}
                       {regs.length > 0 && (
                         <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
                           {all
@@ -525,6 +539,7 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                           })}
                         </span>
                       )}
+                      </div>
                     </div>
                   );
                 })()}
