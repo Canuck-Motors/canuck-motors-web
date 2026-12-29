@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { grandTotal } from "@/lib/order-totals";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 export const instant = false;
@@ -11,7 +12,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+const WINDOW = 7 * 86400000;
+const timeLeft = (ms: number) => {
+  const h = Math.floor(ms / 3600000);
+  const d = Math.floor(h / 24);
+  return d > 0 ? `${d}d ${h % 24}h` : `${h}h ${Math.floor((ms % 3600000) / 60000)}m`;
+};
+
 export default async function AccountOrdersPage() {
+  await connection();
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
 
@@ -31,7 +40,7 @@ export default async function AccountOrdersPage() {
 
   const { data: orders, error } = await supabase
     .from("orders")
-    .select("id, order_number, status, payment_status, total_amount, delivery_fee, sales_tax, currency, created_on, placed_on")
+    .select("id, order_number, status, payment_status, total_amount, delivery_fee, sales_tax, currency, created_on, placed_on, fulfillment_status, delivered_on")
     .eq("user_id", profile.id)
     .order("created_on", { ascending: false });
 
@@ -61,7 +70,12 @@ export default async function AccountOrdersPage() {
               </p>
             </div>
           ) : (
-            (orders ?? []).map((order) => (
+            (orders ?? []).map((order) => {
+              const left =
+                order.fulfillment_status === "delivered" && order.delivered_on
+                  ? new Date(order.delivered_on).getTime() + WINDOW - Date.now()
+                  : 0;
+              return (
               <Link
                 key={order.id}
                 href={`/account/orders/${order.id}`}
@@ -74,17 +88,25 @@ export default async function AccountOrdersPage() {
                       {new Date(order.placed_on || order.created_on).toLocaleString()}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="rounded-full bg-brand-tint px-3 py-1.5 text-xs font-bold capitalize text-brand">
-                      {order.status.replace("_", " ")}
-                    </span>
-                    <span className="text-lg font-black text-ink">
-                      ${grandTotal(order).toFixed(2)}
-                    </span>
+                  <div className="flex flex-col items-end gap-1.5">
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-full bg-brand-tint px-3 py-1.5 text-xs font-bold capitalize text-brand">
+                        {order.status.replace("_", " ")}
+                      </span>
+                      <span className="text-lg font-black text-ink">
+                        ${grandTotal(order).toFixed(2)}
+                      </span>
+                    </div>
+                    {left > 0 && (
+                      <span className="text-xs font-semibold text-brand">
+                        {timeLeft(left)} left to register warranty
+                      </span>
+                    )}
                   </div>
                 </div>
               </Link>
-            ))
+              );
+            })
           )}
         </div>
       </div>
