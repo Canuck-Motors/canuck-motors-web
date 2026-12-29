@@ -1,5 +1,6 @@
 "use client";
 
+import { queueIntro } from "@/components/chat/introSession";
 import Image from "next/image";
 import PasswordInput from "@/components/PasswordInput";
 import Link from "next/link";
@@ -35,7 +36,7 @@ export default function LoginPage() {
       return;
     }
 
-    try { sessionStorage.removeItem("cm-axel-intro-v1"); } catch {}
+    queueIntro();
     window.location.assign("/");
   };
 

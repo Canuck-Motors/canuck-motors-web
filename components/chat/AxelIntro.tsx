@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { drawGenie } from "./drawGenie";
 import { usePathname } from "next/navigation";
 
-const seenKey = "cm-axel-intro-v2";
+import { shouldPlay, markPlayed } from "./introSession";
 
-export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; onActive?: (on: boolean) => void }) {
+export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: boolean; onOpen: () => void; onActive?: (on: boolean) => void }) {
   const path = usePathname() ?? "";
   const player = useRef<HTMLVideoElement>(null);
   const [show, setShow] = useState(false);
@@ -30,14 +30,9 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
     setLeaving(false);
     setShow(false);
     setReady(false);
-    if (/^\/(admin|checkout|auth|login|register)(\/|$)/.test(path)) return;
+    if (!shouldPlay(path, hasChat)) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (reduced.matches) return;
-    try {
-      if (sessionStorage.getItem(seenKey)) return;
-    } catch {
-      return;
-    }
     const cancel = () => setShow(false);
     reduced.addEventListener("change", cancel);
     const timer = window.setTimeout(() => {
@@ -47,7 +42,7 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
       window.clearTimeout(timer);
       reduced.removeEventListener("change", cancel);
     };
-  }, [path]);
+  }, [path, hasChat]);
 
   useEffect(() => {
     const video = player.current;
@@ -57,11 +52,7 @@ export default function AxelIntro({ onOpen, onActive }: { onOpen: () => void; on
     let timer = window.setTimeout(dismiss, 10000);
     const playing = () => {
       setReady(true);
-      try {
-        sessionStorage.setItem(seenKey, "1");
-      } catch {
-        // Storage can become unavailable after the first check.
-      }
+      markPlayed();
     };
     const holdGreeting = () => {
       window.clearTimeout(timer);

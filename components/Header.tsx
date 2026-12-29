@@ -183,7 +183,6 @@ export default function Header() {
       supabase.auth.signOut(),
       new Promise((resolve) => setTimeout(resolve, 2500)),
     ]).catch(() => undefined);
-    try { sessionStorage.removeItem("cm-axel-intro-v1"); } catch {}
     window.location.assign("/");
   };
 

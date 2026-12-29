@@ -877,10 +877,4 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   to { opacity: 1; transform: none; }
 }
 .cm-axel-arrive { animation: cm-axel-arrive .32s ease-out; }
-@keyframes cm-genie-in {
-  0% { transform: scale(0.55, 0.45); opacity: 0; }
-  60% { transform: scale(1.05, 0.97); opacity: 1; }
-  100% { transform: none; opacity: 1; }
-}
-.cm-genie-in { animation: cm-genie-in 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) 0.35s backwards; }
-@media (prefers-reduced-motion: reduce) { .cm-axel-arrive, .cm-genie-in { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cm-axel-arrive { animation: none; } }
