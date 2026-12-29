@@ -165,9 +165,7 @@ export default function WarrantyForm({
   );
   const [done, setDone] = useState(false);
   const files: Kind[] = adminStatus
-    ? next === "inspection"
-      ? ["label"]
-      : []
+    ? []
     : ticket
       ? ["odometer", "part", "video"]
       : ["baseline"];
@@ -617,13 +615,18 @@ export default function WarrantyForm({
                 ))}
               </select>
             </label>
-            {(next === "inspection" || next === "shipped") && (
+            {next === "inspection" && (
+              <p className="rounded-xl bg-amber-50 p-4 font-normal">
+                We’ll create the warranty inspection label (same as returns)
+                and email it to the customer with your message. Canuck Motors
+                pays the shipping.
+              </p>
+            )}
+            {next === "shipped" && (
               <div className="rounded-xl bg-amber-50 p-4">
                 <p className="mb-3 font-normal">
-                  {next === "inspection"
-                    ? "Arrange express pickup or return postage to Canuck Motors. Attach the prepaid carrier PDF below."
-                    : "Dispatch the replacement by express shipping before recording it here."}{" "}
-                  Canuck Motors pays all shipping costs.
+                  Dispatch the replacement by express shipping before recording
+                  it here. Canuck Motors pays all shipping costs.
                 </p>
                 <label>
                   Express carrier and tracking number

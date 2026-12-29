@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { actor, bucket, enabled, orderInfo, validTicket } from "@/lib/warranty";
 import { flushWarranty } from "@/lib/warranty-mail";
+import { createWarrantyLabel } from "@/lib/warranty-label";
 import { screen, InputError } from "@/lib/warranty-screen";
 import { createHash } from "node:crypto";
 import { signFrames, verifyFrames } from "@/lib/warranty-frames";
@@ -321,8 +322,12 @@ export async function POST(req: Request) {
       };
       const tracking = z.string().trim().min(3).max(120);
       if (next === "inspection") {
-        patch.inbound = tracking.parse(body.tracking);
-        patch.label = uuid.parse(body.label);
+        // Same label as returns, made for this claim. Tracking is optional.
+        const made = await createWarrantyLabel(record.id, user);
+        patch.label = made.id;
+        patch.inbound = String(body.tracking ?? "").trim()
+          ? tracking.parse(body.tracking)
+          : made.ref;
       }
       if (next === "shipped") patch.outbound = tracking.parse(body.tracking);
       result = await db
@@ -452,7 +457,7 @@ export async function GET(req: Request) {
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "Content-Disposition":
         kind === "label"
-          ? 'attachment; filename="prepaid-warranty-label.pdf"'
+          ? 'attachment; filename="warranty-inspection-label.pdf"'
           : "inline",
     },
   });

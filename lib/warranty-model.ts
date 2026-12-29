@@ -10,7 +10,7 @@ export const stages = {
   ],
   inspection: [
     "Prepaid inspection requested",
-    "Download the prepaid label from your order. Pack the part securely, attach the label and keep the drop-off receipt. Canuck Motors covers postage.",
+    "Download your label from this email or your order. Pack the part securely, attach the label to the outside of the box and keep your drop-off receipt. Canuck Motors covers postage.",
   ],
   received: [
     "Part received",

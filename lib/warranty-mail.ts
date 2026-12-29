@@ -71,7 +71,7 @@ export async function flushWarranty(id?: string, status?: Status) {
         : message;
       const lines = [
         body,
-        tracking ? "Express tracking: " + tracking : "",
+        tracking ? (event.status === "inspection" ? "Claim reference: " : "Express tracking: ") + tracking : "",
         note || "",
       ].filter(Boolean);
       try {
@@ -92,6 +92,19 @@ export async function flushWarranty(id?: string, status?: Status) {
                 ],
               },
               ...lines.map((text) => ({ type: "text" as const, text })),
+              ...(!staff && event.status === "inspection"
+                ? [
+                    {
+                      type: "button" as const,
+                      label: "Download your label",
+                      url:
+                        siteUrl() +
+                        "/api/warranty?id=" +
+                        event.warranty_id +
+                        "&kind=label",
+                    },
+                  ]
+                : []),
               {
                 type: "button",
                 label: staff ? "Open warranty review" : "View warranty",

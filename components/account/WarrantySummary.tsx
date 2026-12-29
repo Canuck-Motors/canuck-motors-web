@@ -51,7 +51,7 @@ export default function WarrantySummary({
             (admin ? "&admin=1" : "")
           }
         >
-          Download prepaid express label (PDF)
+          Download inspection label (PDF)
         </a>
       )}
       {r.outbound && <p>Express replacement · {r.outbound}</p>}
