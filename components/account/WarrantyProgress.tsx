@@ -1,5 +1,4 @@
 "use client";
-import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 // Full-screen "working on it" overlay shown while a warranty form is being processed.
@@ -12,9 +11,8 @@ export default function WarrantyProgress({
   stage: number;
   message: string;
 }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  if (!mounted) return null;
+  // Only rendered after the customer clicks submit, so it is always on the client.
+  if (typeof document === "undefined") return null;
   const pct = Math.min(96, Math.round(((stage + 0.5) / steps.length) * 100));
   return createPortal(
     <div

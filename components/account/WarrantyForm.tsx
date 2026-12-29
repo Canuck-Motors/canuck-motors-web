@@ -813,6 +813,12 @@ export default function WarrantyForm({
           className={button}
           aria-describedby={blocked ? errorId + "-blocked" : undefined}
         >
+          {busy && (
+            <span
+              aria-hidden="true"
+              className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white align-[-2px]"
+            />
+          )}
           {busy ||
             (adminStatus
               ? "Save and notify"
