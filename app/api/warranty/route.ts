@@ -173,7 +173,7 @@ async function upload(
   if ((kind === "odometer" || kind === "baseline") && enteredKm !== undefined) {
     const read = await readOdometer(Buffer.from(await file.arrayBuffer()));
     if (read.ok && !odometerMatches(enteredKm, read.km))
-      throw new InputError(odometerMessage(enteredKm, read.km));
+      throw new InputError(odometerMessage(enteredKm, read.km, read.miles));
   }
   const saved = await db.storage
     .from(bucket)
@@ -216,6 +216,7 @@ export async function POST(req: Request) {
       return Response.json({
         status: entered === null ? "read" : odometerMatches(entered, read.km) ? "match" : "mismatch",
         km: read.km,
+        miles: read.miles,
       });
     }
     const { order, item, unit } = base.parse(body);
@@ -262,19 +263,21 @@ export async function POST(req: Request) {
       const hits = (ocrHits.get(key) ?? []).filter((t) => now - t < 3600000);
       if (hits.length >= 12) return fail("Too many video checks. Try again later.", 429);
       ocrHits.set(key, [...hits, now]);
+      // One odd frame (motion blur, compression) shouldn't reject an honest video.
       const scores = await Promise.all(
-        (frames as File[]).map((fr) =>
-          screen(fr, false).catch((e) => {
-            if (e instanceof InputError && /AI-generated/.test(e.message))
-              throw new InputError(
-                "Video not accepted. This video may be AI-generated. Record the actual part and the problem with your phone or camera, then upload the original recording.",
-              );
-            throw e;
-          }),
-        ),
+        (frames as File[]).map((fr) => screen(fr, false, true)),
       );
+      const flagged = scores.filter((x) => x >= 0.5).length;
+      if (flagged >= 2 || Math.max(...scores) >= 0.85)
+        return fail(
+          "Video not accepted. This video may be AI-generated. Record the actual part and the problem with your phone or camera, then upload the original recording.",
+        );
+      const sorted = [...scores].sort((x, y) => x - y);
       return Response.json({
-        token: signFrames({ u: user, i: item, n: unit, h: hash }, Math.max(...scores)),
+        token: signFrames(
+          { u: user, i: item, n: unit, h: hash },
+          sorted[Math.floor(sorted.length / 2)],
+        ),
       });
     }
     if (body.file instanceof File) {

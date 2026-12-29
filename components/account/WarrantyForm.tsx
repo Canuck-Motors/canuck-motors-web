@@ -44,7 +44,7 @@ type Info = {
 type Odo =
   | { state: "idle" }
   | { state: "checking" }
-  | { state: "read"; km: number }
+  | { state: "read"; km: number; miles?: number }
   | { state: "unclear" };
 
 const fmt = (n: number) => n.toLocaleString("en-CA");
@@ -193,7 +193,9 @@ export default function WarrantyForm({
   const odoNow = odoKind ? odo[odoKind] : undefined;
   const mismatch =
     odoNow?.state === "read" && kmNum !== null && !near(kmNum, odoNow.km)
-      ? `The photo shows about ${fmt(odoNow.km)} km, but you entered ${fmt(kmNum)} km. Fix the number or upload a clearer photo.`
+      ? odoNow.miles
+        ? `Your odometer is in miles (${fmt(odoNow.miles)} mi). Please enter it in kilometres: about ${fmt(odoNow.km)} km.`
+        : `The photo shows about ${fmt(odoNow.km)} km, but you entered ${fmt(kmNum)} km. Fix the number or upload a clearer photo.`
       : "";
 
   useEffect(() => {
@@ -218,7 +220,7 @@ export default function WarrantyForm({
       ...o,
       [k]:
         json?.status === "read" && typeof json.km === "number"
-          ? { state: "read", km: json.km }
+          ? { state: "read", km: json.km, miles: typeof json.miles === "number" ? json.miles : undefined }
           : { state: "unclear" },
     }));
   }
