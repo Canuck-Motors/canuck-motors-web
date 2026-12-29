@@ -28,13 +28,6 @@ export default function ChatLauncher() {
   // customer can see their chat is still there.
   const [hasChat, setHasChat] = useState(false);
   const [introOn, setIntroOn] = useState(false);
-  const [genie, setGenie] = useState(false);
-  const wasOn = useRef(false);
-  const onIntro = (on: boolean) => {
-    setIntroOn(on);
-    if (!on && wasOn.current) setGenie(true);
-    wasOn.current = on;
-  };
   // Once opened, the window stays mounted (just hidden) so a reply that is still
   // being written arrives even if the customer minimizes the chat.
   const [started, setStarted] = useState(false);
@@ -155,7 +148,7 @@ export default function ChatLauncher() {
     <>
       {!started && !open && !hasChat && (
         <Suspense fallback={null}>
-          <AxelIntro onOpen={launch} onActive={onIntro} />
+          <AxelIntro onOpen={launch} onActive={setIntroOn} />
         </Suspense>
       )}
       {(open || started) && who && (
@@ -171,14 +164,16 @@ export default function ChatLauncher() {
           tabIndex={introOn ? -1 : undefined}
           onClick={launch}
           aria-label="Chat with Axel, our parts assistant"
-          onAnimationEnd={() => { setBounce(false); setGenie(false); }}
-          className={`group fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-14 sm:bottom-5 sm:right-5 items-center gap-2 rounded-full pl-3.5 pr-5 shadow-xl transition hover:scale-105 ${introOn ? "pointer-events-none opacity-0 " : ""}${genie ? "cm-genie-in " : ""}${
+          onAnimationEnd={() => { setBounce(false); }}
+          className={`group fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-14 sm:bottom-5 sm:right-5 items-center gap-2 rounded-full pl-3.5 pr-5 shadow-xl transition hover:scale-105 ${introOn ? "pointer-events-none opacity-0 " : ""}${bounce ? "cm-genie-in " : ""}${
             hasChat
               ? "border-2 border-brand bg-white text-brand hover:bg-brand-tint"
               : "bg-brand text-white hover:bg-brand-dark"
           }`}
         >
-          <AxelIcon className="h-8 w-8" inverted={hasChat} />
+          <span data-axel-gear className="inline-flex h-8 w-8 shrink-0">
+            <AxelIcon className="h-8 w-8" inverted={hasChat} />
+          </span>
           <span className="text-sm font-black tracking-tight">Ask Axel</span>
         </button>
       )}
