@@ -49,23 +49,18 @@ export default function WarrantyFilters({
         placeholder="Search order number, e.g. 85EAEDEC7BF5"
         className="w-full max-w-md rounded-xl border bg-white px-4 py-2.5 text-sm"
       />
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
+      <select
+        value={status}
+        onChange={(e) => go(text, e.target.value)}
+        aria-label="Status"
+        className="block w-full max-w-md rounded-xl border bg-white px-4 py-2.5 text-sm font-semibold"
+      >
         {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            onClick={() => go(text, o.value)}
-            aria-pressed={status === o.value}
-            className={`rounded-full px-4 py-1.5 text-sm font-bold ring-1 transition ${
-              status === o.value
-                ? "bg-ink text-white ring-ink"
-                : "bg-white text-ink ring-black/10 hover:bg-zinc-50"
-            }`}
-          >
+          <option key={o.value} value={o.value}>
             {o.label}
-          </button>
+          </option>
         ))}
-      </div>
+      </select>
     </div>
   );
 }
