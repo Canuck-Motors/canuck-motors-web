@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import WarrantyWindow from "@/components/account/WarrantyWindow";
 import { enabled as warrantyEnabled, orderInfo } from "@/lib/warranty";
 import type { Metadata } from "next";
@@ -38,6 +39,7 @@ const cancellationStatuses = new Set([
 ]);
 
 export default async function AccountOrderDetailPage({ params }: PageProps) {
+  await connection();
   const { id } = await params;
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();

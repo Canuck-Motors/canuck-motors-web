@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { getAllPosts } from "@/lib/blog-store";
 import type { MetadataRoute } from "next";
 import { createPublicClient } from "@/lib/supabase/public";
@@ -9,6 +10,7 @@ const baseUrl =
   (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await connection();
   const supabase = createPublicClient();
   const hiddenNav = await getHiddenNavKeys();
   const isShown = (key: string) => !hiddenNav.includes(key);
