@@ -54,6 +54,7 @@ export async function amazonMcfShippingCents(
     const json = await res.json();
     const previews: any[] = json?.payload?.fulfillmentPreviews ?? [];
     const p = previews.find((x) => x?.shippingSpeedCategory === speed && x?.isFulfillable) ?? null;
+    console.log("[mcf-quote] preview", JSON.stringify({ speed, fees: p?.estimatedFees, weight: p?.estimatedShippingWeight, all: previews.map((x) => ({ s: x?.shippingSpeedCategory, ok: x?.isFulfillable })) }));
     if (!p) return null;
     let total = 0;
     for (const fee of p.estimatedFees ?? []) {
