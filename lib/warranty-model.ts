@@ -69,3 +69,24 @@ export const prompt =
 export function openWindow(delivered: number, now: number) {
   return now >= delivered && now < delivered + week;
 }
+
+export function deliveryDay(delivered: number) {
+  if (!Number.isFinite(delivered)) return "";
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Vancouver",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(delivered);
+}
+
+export function installationError(installed: string, delivered: number) {
+  const last = deliveryDay(delivered);
+  if (!last)
+    return "We couldn’t confirm your delivery date. Please contact support.";
+  if (installed > last)
+    return (
+      "Installation date must be on or before the delivery date (" + last + ")."
+    );
+  return "";
+}

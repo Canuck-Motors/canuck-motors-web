@@ -9,7 +9,7 @@ import {
   orderInfo,
   validTicket,
 } from "@/lib/warranty";
-import { week } from "@/lib/warranty-model";
+import { deliveryDay, week } from "@/lib/warranty-model";
 import WarrantyForm from "@/components/account/WarrantyForm";
 import WarrantySummary from "@/components/account/WarrantySummary";
 export const instant = false;
@@ -85,6 +85,7 @@ export default async function Page({
                   item={item.id}
                   unit={unit}
                   baseline={r.baseline_km}
+                  deliveryDate={deliveryDay(state.delivered)}
                   ticket={ticket}
                 />
               ) : (

@@ -16,18 +16,22 @@ export function screenScore(
   if (value?.status !== "success" || !Array.isArray(rows) || !rows.length)
     throw unavailable(video);
   let max = 0;
+  let incomplete = false;
   for (const row of rows) {
     const n = row?.type?.ai_generated;
-    if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > 1)
-      throw unavailable(video);
+    if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > 1) {
+      incomplete = true;
+      continue;
+    }
     max = Math.max(max, n);
   }
   if (max >= 0.5)
     throw new InputError(
       video
-        ? "This video may be AI-generated. Please record a short video of the actual part and the problem using your phone or camera, then choose that file."
+        ? "Video not accepted. This video may be AI-generated. Record the actual part and the problem with your phone or camera, then upload the original recording."
         : "This photo may be AI-generated. Please take a new photo with your phone or camera and choose the original file.",
     );
+  if (incomplete) throw unavailable(video);
   return max;
 }
 
@@ -64,6 +68,16 @@ export async function screen(file: File, video: boolean) {
       status: res?.status ?? 0,
       code: Number.isInteger(code) ? code : undefined,
     });
+    if (
+      video &&
+      (Number(code) === 3701 ||
+        Number(code) === 710 ||
+        Number(code) === 10 ||
+        result?.error?.type === "media_error")
+    )
+      throw new InputError(
+        "Video not accepted. We couldn’t verify this recording. Please choose an original camera video under 60 seconds (.mp4 or .mov, maximum 4 MB). If this keeps happening, contact support.",
+      );
     if (res?.status === 413 || res?.status === 415)
       throw new InputError(
         video
