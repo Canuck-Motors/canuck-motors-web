@@ -866,11 +866,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @keyframes cm-wp-rev { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
 @keyframes cm-wp-blink { 50% { box-shadow: 0 0 0 6px hsl(var(--brand) / 0.18); } }
 .cm-wp-card { animation: cm-wp-pop 0.25s ease-out; }
-.cm-wp-wheel { transform-origin: 60px 60px; animation: cm-wp-spin 0.9s linear infinite; }
-.cm-wp-road { animation: cm-wp-road 0.5s linear infinite; }
-.cm-wp-bob { animation: cm-wp-bob 0.5s ease-in-out infinite; }
 .cm-wp-rev { animation: cm-wp-rev 1s ease-in-out infinite; }
 .cm-wp-dot { animation: cm-wp-blink 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .cm-wp-wheel, .cm-wp-road, .cm-wp-bob, .cm-wp-rev, .cm-wp-dot, .cm-wp-card { animation: none; }
+  .cm-wp-rev, .cm-wp-dot, .cm-wp-card { animation: none; }
 }
