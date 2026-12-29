@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { actor, bucket, enabled, orderInfo, validTicket } from "@/lib/warranty";
 import { flushWarranty } from "@/lib/warranty-mail";
 import { screen, InputError } from "@/lib/warranty-screen";
+import { readOdometer, odometerMatches, odometerMessage } from "@/lib/warranty-odometer";
 import {
   actions,
   installationError,
@@ -13,6 +14,7 @@ import {
   type Status,
 } from "@/lib/warranty-model";
 
+const ocrHits = new Map<string, number[]>();
 const uuid = z.string().uuid();
 const base = z.object({
   order: uuid,
@@ -64,13 +66,14 @@ async function upload(
   unit: number,
   stage: boolean,
   token?: string,
+  enteredKm?: number,
 ) {
   const db = createAdminClient();
-  if ((stage || token) && kind !== "video")
+  if ((stage || token) && kind === "label")
     throw new InputError("Invalid upload.");
   if (!file.size || file.size > 4000000)
     throw new InputError(
-      "Choose a video up to 6 MB or a photo or PDF up to 4 MB.",
+      "Choose a video or photo up to 6 MB.",
     );
   const { count, error } = await db
     .from("warranty_files")
@@ -85,7 +88,7 @@ async function upload(
   const tempMime = "application/octet-stream";
   if (stage) {
     if (file.size > 2000000 || token)
-      throw new InputError("Choose a video up to 6 MB.");
+      throw new InputError("Choose a file up to 6 MB.");
     const { bytes, key } = sealTail(Buffer.from(await file.arrayBuffer()));
     const { data: pending, error: err } = await db
       .from("warranty_files")
@@ -101,7 +104,7 @@ async function upload(
   }
   if (token) {
     const [id, key] = token.split(".");
-    const retry = "The video upload was interrupted. Please try again.";
+    const retry = "The upload was interrupted. Please try again.";
     if (!uuid.safeParse(id).success || !key || key.length !== 43)
       throw new InputError(retry);
     const { data: pending } = await db
@@ -111,7 +114,7 @@ async function upload(
       .eq("owner_id", user)
       .eq("item_id", item_id)
       .eq("unit", unit)
-      .eq("kind", "video")
+      .eq("kind", kind)
       .eq("mime", tempMime)
       .eq("ready", false)
       .eq("attached", false)
@@ -156,6 +159,11 @@ async function upload(
   if (e) throw e;
   // Send bytes to the classifier first. A failed scan leaves only a rate-limit record.
   const score = kind === "label" ? null : await screen(file, kind === "video");
+  if ((kind === "odometer" || kind === "baseline") && enteredKm !== undefined) {
+    const read = await readOdometer(Buffer.from(await file.arrayBuffer()));
+    if (read.ok && !odometerMatches(enteredKm, read.km))
+      throw new InputError(odometerMessage(enteredKm, read.km));
+  }
   const saved = await db.storage
     .from(bucket)
     .upload(row.id, file, { contentType: mime, upsert: false });
@@ -174,7 +182,7 @@ export async function POST(req: Request) {
       return fail("Invalid origin", 403);
     if (Number(req.headers.get("content-length")) > 4100000)
       return fail(
-        "Upload too large. Choose a video up to 6 MB or a photo or PDF up to 4 MB.",
+        "Upload too large. Choose a video or photo up to 6 MB.",
         413,
       );
     const f = await req.formData();
@@ -182,6 +190,23 @@ export async function POST(req: Request) {
     const admin = body.admin === "1";
     const user = await actor(admin);
     if (!user) return fail("Please sign in again.", 403);
+    if (body.check === "odometer") {
+      const photo = body.file;
+      if (admin || !(photo instanceof File) || !photo.size || photo.size > 3000000)
+        return fail("Choose a photo to check.");
+      const key = "ocr:" + user;
+      const now = Date.now();
+      const hits = (ocrHits.get(key) ?? []).filter((t) => now - t < 3600000);
+      if (hits.length >= 30) return fail("Too many checks. Try again later.", 429);
+      ocrHits.set(key, [...hits, now]);
+      const entered = /^\d{1,7}$/.test(String(body.km ?? "")) ? Number(body.km) : null;
+      const read = await readOdometer(Buffer.from(await photo.arrayBuffer()));
+      if (!read.ok) return Response.json({ status: read.reason });
+      return Response.json({
+        status: entered === null ? "read" : odometerMatches(entered, read.km) ? "match" : "mismatch",
+        km: read.km,
+      });
+    }
     const { order, item, unit } = base.parse(body);
     const state = await orderInfo(order, admin ? undefined : user);
     const entry = state?.units.find(
@@ -228,6 +253,7 @@ export async function POST(req: Request) {
         unit,
         body.stage === "tail",
         typeof body.tail === "string" ? body.tail : undefined,
+        /^\d{1,7}$/.test(String(body.km ?? "")) ? Number(body.km) : undefined,
       );
     }
     const db = createAdminClient();

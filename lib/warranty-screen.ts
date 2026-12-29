@@ -77,6 +77,8 @@ export async function screen(file: File, video: boolean) {
       video,
       status: res?.status ?? 0,
       code: Number.isInteger(code) ? code : undefined,
+      type: typeof result?.error?.type === "string" ? result.error.type : undefined,
+      message: typeof result?.error?.message === "string" ? result.error.message.slice(0, 200) : undefined,
     });
     if (video && Number(code) === 3701)
       throw new InputError(
@@ -95,7 +97,7 @@ export async function screen(file: File, video: boolean) {
       throw new InputError(
         video
           ? "We couldn’t read this video. Choose a short MP4 or MOV recording up to 6 MB."
-          : "We couldn’t read this photo. Choose a JPG or PNG under 4 MB.",
+          : "We couldn’t read this photo. Choose a JPG or PNG up to 6 MB.",
       );
     throw unavailable(video);
   }
