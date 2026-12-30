@@ -6,22 +6,20 @@ import { useEffect, useRef } from "react";
 // seal, gasket, impeller), turns slowly, then comes apart again. CSS 3D only, 10 s loop (see .cm-as-* in globals.css).
 // Same exploded-view cut-outs and positions as the About > Product page (1024 x 1536 photo drawn at half size).
 const F = 520 / 1024;
-const MAX = 42; // the photo is one flat view, so the turn is limited to what still looks right
-const SLICES = 14;
 const PARTS = [
-  { id: "impeller", box: [327, 1221, 372, 271], assembledY: 770, z: -60, ez: -120, depth: 30 },
-  { id: "gasket", box: [259, 1001, 516, 222], assembledY: 800, z: -45, ez: -80, depth: 4 },
-  { id: "seal", box: [422, 846, 182, 159], assembledY: 800, z: -30, ez: -40, depth: 20 },
-  { id: "housing", box: [242, 429, 639, 440], assembledY: 649, z: 0, ez: 0, depth: 70 },
-  { id: "bearing", box: [405, 292, 216, 141], assembledY: 500, z: 30, ez: 60, depth: 24 },
-  { id: "pulley", box: [260, 23, 503, 271], assembledY: 440, z: 50, ez: 120, depth: 44 },
+  { id: "impeller", box: [327, 1221, 372, 271], assembledY: 770, z: -60, ez: -120 },
+  { id: "gasket", box: [259, 1001, 516, 222], assembledY: 800, z: -45, ez: -80 },
+  { id: "seal", box: [422, 846, 182, 159], assembledY: 800, z: -30, ez: -40 },
+  { id: "housing", box: [242, 429, 639, 440], assembledY: 649, z: 0, ez: 0 },
+  { id: "bearing", box: [405, 292, 216, 141], assembledY: 500, z: 30, ez: 60 },
+  { id: "pulley", box: [260, 23, 503, 271], assembledY: 440, z: 50, ez: 120 },
 ] as const;
 
 export default function AboutAssembly() {
   const root = useRef<HTMLDivElement>(null);
   const spin = useRef<HTMLDivElement>(null);
 
-  // Drag to turn the pump (limited to +/-42 degrees); it keeps a little momentum, then eases back to the front after a pause.
+  // Drag to turn the pump 360 degrees; it keeps a little momentum, then eases back to the front after a pause.
   useEffect(() => {
     const box = root.current?.querySelector<HTMLElement>(".cm-as-box");
     const el = spin.current;
@@ -31,10 +29,11 @@ export default function AboutAssembly() {
     const tick = (t: number) => {
       if (!dragging) {
         if (Math.abs(vel) > 0.05) {
-          angle = Math.max(-MAX, Math.min(MAX, angle + vel));
+          angle += vel;
           vel *= 0.95;
         } else if (angle !== 0 && t - idleAt > 2500) {
-          angle = angle * 0.92;
+          const a = ((angle % 360) + 540) % 360 - 180; // shortest way back to 0
+          angle = a * 0.92;
           if (Math.abs(angle) < 0.2) angle = 0;
         }
         draw();
@@ -52,7 +51,7 @@ export default function AboutAssembly() {
     const move = (e: PointerEvent) => {
       if (!dragging) return;
       const dx = e.clientX - lastX; lastX = e.clientX;
-      angle = Math.max(-MAX, Math.min(MAX, angle + dx * 0.5)); vel = dx * 0.5; draw();
+      angle += dx * 0.6; vel = dx * 0.6; draw();
     };
     const up = () => {
       if (!dragging) return;
@@ -101,34 +100,28 @@ export default function AboutAssembly() {
             {PARTS.map((p, i) => {
               const [x, y, w, h] = p.box;
               const dy = (y + h / 2 - p.assembledY) * F; // exploded offset from the assembled spot
-              const common = {
-                left: x * F,
-                top: (p.assembledY - h / 2) * F,
-                width: w * F,
-                height: h * F,
-                "--dy": `${dy}px`,
-                "--z": `${p.z}px`,
-                "--ez": `${p.ez}px`,
-                animationDelay: `${i * 0.12}s`,
-              } as React.CSSProperties;
-              const src = `/about/pump/${p.id}.webp`;
               return (
-                <div key={p.id} className="cm-as-part-wrap">
-                  {Array.from({ length: SLICES }, (_, k) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={k}
-                      src={src}
-                      alt=""
-                      decoding="async"
-                      draggable={false}
-                      className="cm-as-part cm-as-slice"
-                      style={{ ...common, "--sz": `${-((k + 1) * p.depth) / SLICES}px`, filter: `brightness(${0.66 - k * 0.012})` } as React.CSSProperties}
-                    />
-                  ))}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" decoding="async" draggable={false} className="cm-as-part" style={common} />
-                </div>
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={p.id}
+                  src={`/about/pump/${p.id}.webp`}
+                  alt=""
+                  decoding="async"
+                  draggable={false}
+                  className="cm-as-part"
+                  style={
+                    {
+                      left: x * F,
+                      top: (p.assembledY - h / 2) * F,
+                      width: w * F,
+                      height: h * F,
+                      "--dy": `${dy}px`,
+                      "--z": `${p.z}px`,
+                      "--ez": `${p.ez}px`,
+                      animationDelay: `${i * 0.12}s`,
+                    } as React.CSSProperties
+                  }
+                />
               );
             })}
           </div>
