@@ -90,10 +90,10 @@ export default function AboutAxel() {
   }, []);
 
   return (
-    <div ref={root} className="pointer-events-none absolute inset-y-0 right-0 z-0 hidden w-[42%] items-center justify-center pr-[4%] md:flex" aria-hidden="true">
-      <div className="absolute right-[10%] top-1/2 aspect-square w-[min(30vw,380px)] -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(214,40,40,0.3),transparent_65%)]" />
+    <div ref={root} className="pointer-events-none relative z-0 -mt-6 flex items-center justify-center pb-10 md:absolute md:inset-y-0 md:right-0 md:mt-0 md:w-[42%] md:pb-0 md:pr-[4%]" aria-hidden="true">
+      <div className="absolute left-1/2 top-1/2 aspect-square w-[min(70vw,380px)] -translate-x-1/2 -translate-y-1/2 md:left-auto md:right-[10%] md:w-[min(30vw,380px)] md:translate-x-0 rounded-full bg-[radial-gradient(circle,rgba(214,40,40,0.3),transparent_65%)]" />
       <video ref={video} src="/chat/axel-matte.mp4" muted playsInline preload="auto" disablePictureInPicture style={{ position: "absolute", width: 2, height: 4, opacity: 0 }} />
-      <canvas ref={surface} width={392} height={392} className="relative block aspect-square w-[min(26vw,340px)] drop-shadow-[0_18px_30px_rgba(0,0,0,0.55)]" />
+      <canvas ref={surface} width={392} height={392} className="relative block aspect-square w-[min(58vw,260px)] md:w-[min(26vw,340px)] drop-shadow-[0_18px_30px_rgba(0,0,0,0.55)]" />
     </div>
   );
 }
