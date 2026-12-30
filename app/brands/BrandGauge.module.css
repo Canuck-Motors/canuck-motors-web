@@ -1,0 +1,32 @@
+/* The arc starts at -135 degrees. Its hidden length is 135 minus
+   the needle angle, so the light stays at the tip in both directions. */
+.needle, .arc {
+  animation: rev 9s cubic-bezier(.42, 0, .22, 1) infinite;
+}
+.needle {
+  transform-origin: 200px 200px;
+  transform: rotate(45deg);
+}
+.arc {
+  animation-name: fillDial;
+  stroke-dasharray: 270 270;
+  stroke-dashoffset: 90;
+}
+@keyframes rev {
+  0%, 100% { transform: rotate(-110deg); }
+  35% { transform: rotate(54deg); }
+  49% { transform: rotate(16deg); }
+  72% { transform: rotate(112deg); }
+}
+@keyframes fillDial {
+  0%, 100% { stroke-dashoffset: 245; }
+  35% { stroke-dashoffset: 81; }
+  49% { stroke-dashoffset: 119; }
+  72% { stroke-dashoffset: 23; }
+}
+@media (max-width: 767px) {
+  .needle, .arc { opacity: .48; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .needle, .arc { animation: none; }
+}
