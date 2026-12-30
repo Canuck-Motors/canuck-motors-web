@@ -9,7 +9,7 @@
   position: absolute;
   top: 50%;
   right: max(1%, (100% - 1280px) / 2);
-  width: clamp(420px, 42vw, 552px);
+  width: clamp(350px, 37vw, 436px);
   transform: translateY(-50%);
 }
 .rotor, .hand { transform-origin: 250px 250px; }
@@ -31,7 +31,7 @@
 }
 @media (max-width: 767px) {
   .backdrop { mask-image: linear-gradient(90deg, transparent 8%, #0003 50%, #000a 100%); }
-  .dial { width: min(73vw, 310px); right: -14%; top: 29%; mask-image: linear-gradient(#000 65%, transparent 94%); }
+  .dial { width: min(64vw, 265px); right: -14%; top: 16%; mask-image: linear-gradient(#000 49%, #0004 65%, transparent 88%); }
   .rotor { animation-duration: 48s; }
 }
 @media (prefers-reduced-motion: reduce) {

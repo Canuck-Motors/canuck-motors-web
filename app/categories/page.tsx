@@ -49,19 +49,20 @@ export default async function CategoriesPage() {
       <main className="min-h-screen bg-white">
         <section className="relative overflow-hidden bg-ink text-white">
           <CategoryDial />
-          <div className="cm-container relative py-14 md:py-24">
+          <div className="cm-container relative py-10 md:py-16">
             <span className="cm-mask"><span className="cm-up cm-eyebrow" style={{ "--d": "0s" } as React.CSSProperties}>Browse smarter</span></span>
-            <h1 className="mt-3 text-4xl font-black tracking-[-0.045em] md:text-6xl">
-              <span className="cm-mask"><span className="cm-up" style={{ "--d": "0.1s" } as React.CSSProperties}>Shop by</span></span>
-              <span className="cm-mask"><span className="cm-up text-brand" style={{ "--d": "0.22s" } as React.CSSProperties}>category.</span></span>
+            <h1 className="cm-mask mt-3 text-4xl font-black tracking-[-0.045em] md:text-5xl lg:text-6xl">
+              <span className="cm-up" style={{ "--d": "0.1s" } as React.CSSProperties}>
+                Shop by <span className="text-brand">category.</span>
+              </span>
             </h1>
-            <span className="cm-mask mt-5 max-w-2xl md:w-[54%]">
-              <p className="cm-up text-white/65" style={{ "--d": "0.4s" } as React.CSSProperties}>
+            <span className="cm-mask mt-4 max-w-2xl md:w-[54%]">
+              <p className="cm-up text-white/65 md:leading-7" style={{ "--d": "0.4s" } as React.CSSProperties}>
                 Start with the system or component you need, then use vehicle fitment to
                 confirm compatibility.
               </p>
             </span>
-            <span className="cm-mask mt-6">
+            <span className="cm-mask mt-4">
               <p className="cm-up w-fit inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-white/70" style={{ "--d": "0.55s" } as React.CSSProperties}>
                 <span className="h-2 w-2 rounded-full bg-brand" />
                 {categories.length} categories · fitment verified
