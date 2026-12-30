@@ -1,0 +1,77 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+// About page hero: a Canuck Motors water pump assembles itself out of its real parts (pulley, bearing, housing,
+// seal, gasket, impeller), turns slowly, then comes apart again. CSS 3D only, 10 s loop (see .cm-as-* in globals.css).
+// Same exploded-view cut-outs and positions as the About > Product page (1024 x 1536 photo drawn at half size).
+const F = 520 / 1024;
+const PARTS = [
+  { id: "impeller", box: [327, 1221, 372, 271], assembledY: 770, z: -60, ez: -120 },
+  { id: "gasket", box: [259, 1001, 516, 222], assembledY: 800, z: -45, ez: -80 },
+  { id: "seal", box: [422, 846, 182, 159], assembledY: 800, z: -30, ez: -40 },
+  { id: "housing", box: [242, 429, 639, 440], assembledY: 649, z: 0, ez: 0 },
+  { id: "bearing", box: [405, 292, 216, 141], assembledY: 500, z: 30, ez: 60 },
+  { id: "pulley", box: [260, 23, 503, 271], assembledY: 440, z: 50, ez: 120 },
+] as const;
+
+export default function AboutAssembly() {
+  const root = useRef<HTMLDivElement>(null);
+
+  // Pause when off screen or the tab is hidden
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let visible = true;
+    const apply = () => (visible && !document.hidden ? el.removeAttribute("data-paused") : el.setAttribute("data-paused", "1"));
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      apply();
+    });
+    io.observe(el);
+    document.addEventListener("visibilitychange", apply);
+    return () => {
+      io.disconnect();
+      document.removeEventListener("visibilitychange", apply);
+    };
+  }, []);
+
+  return (
+    <div ref={root} className="cm-as-root pointer-events-none absolute inset-y-0 right-0 z-0 flex items-center justify-end" aria-hidden="true">
+      <div className="cm-as-ring" />
+      <div className="cm-as-box">
+        <div className="cm-as-persp">
+          <div className="cm-as-stage">
+            {PARTS.map((p, i) => {
+              const [x, y, w, h] = p.box;
+              const dy = (y + h / 2 - p.assembledY) * F; // exploded offset from the assembled spot
+              return (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={p.id}
+                  src={`/about/pump/${p.id}.webp`}
+                  alt=""
+                  decoding="async"
+                  draggable={false}
+                  className="cm-as-part"
+                  style={
+                    {
+                      left: x * F,
+                      top: (p.assembledY - h / 2) * F,
+                      width: w * F,
+                      height: h * F,
+                      "--dy": `${dy}px`,
+                      "--z": `${p.z}px`,
+                      "--ez": `${p.ez}px`,
+                      animationDelay: `${i * 0.12}s`,
+                    } as React.CSSProperties
+                  }
+                />
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

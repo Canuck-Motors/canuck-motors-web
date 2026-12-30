@@ -1006,3 +1006,37 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .cm-hp-pump-mv { transform: translate(6%, -20%) scale(0.8); filter: brightness(0.7); }
   .cm-hp-pump-stage { transform: rotateX(6deg) rotateY(-12deg); }
 }
+
+/* ------------------------------------------------------------------
+   About hero: a water pump assembles from its real parts, turns, then comes apart. 10 s loop.
+   ------------------------------------------------------------------ */
+.cm-as-root { --as-s: 0.55; width: 46%; padding-right: 4%; }
+@media (max-width: 1023px) { .cm-as-root { --as-s: 0.3; width: 52%; padding-right: 0; align-items: flex-start; padding-top: 1.5rem; opacity: 0.55; } }
+@media (max-width: 639px) { .cm-as-root { --as-s: 0.24; } }
+.cm-as-box { position: relative; margin-top: 1rem; width: calc(520px * var(--as-s)); height: calc(780px * var(--as-s)); }
+.cm-as-persp { position: absolute; left: 0; top: 0; width: 520px; height: 780px; transform: scale(var(--as-s)); transform-origin: 0 0; perspective: 1400px; filter: drop-shadow(0 0 14px rgba(214, 40, 40, 0.35)) drop-shadow(0 22px 24px rgba(0, 0, 0, 0.5)); }
+.cm-as-stage { position: absolute; inset: 0; transform-style: preserve-3d; animation: cm-as-stage 10s infinite; }
+.cm-as-part { position: absolute; display: block; user-select: none; opacity: 0; animation: cm-as-part 10s infinite; }
+.cm-as-ring { position: absolute; right: 5%; top: 50%; width: min(34vw, 460px); aspect-ratio: 1; margin-top: calc(min(34vw, 460px) / -2); border-radius: 9999px; border: 1.5px dashed rgba(255, 255, 255, 0.14); background: radial-gradient(circle, rgba(214, 40, 40, 0.28), transparent 62%); animation: cm-as-ring 40s linear infinite; }
+.cm-as-root[data-paused] *, .cm-as-root[data-paused] { animation-play-state: paused !important; }
+@keyframes cm-as-ring { to { transform: rotate(360deg); } }
+@keyframes cm-as-stage {
+  0% { transform: rotateX(12deg) rotateY(-28deg); animation-timing-function: ease-in-out; }
+  38% { transform: rotateX(10deg) rotateY(-12deg); animation-timing-function: ease-in-out; }
+  54% { transform: rotateX(8deg) rotateY(16deg); animation-timing-function: ease-in-out; }
+  72% { transform: rotateX(10deg) rotateY(-8deg); animation-timing-function: ease-in-out; }
+  100% { transform: rotateX(12deg) rotateY(-28deg); }
+}
+@keyframes cm-as-part {
+  0% { transform: translate3d(0, var(--dy), var(--ez)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  8% { opacity: 1; animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  38% { transform: translate3d(0, 0, var(--z)); opacity: 1; }
+  72% { transform: translate3d(0, 0, var(--z)); opacity: 1; animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  92% { transform: translate3d(0, var(--dy), var(--ez)); opacity: 1; }
+  100% { transform: translate3d(0, var(--dy), var(--ez)); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-as-stage, .cm-as-ring, .cm-as-part { animation: none !important; }
+  .cm-as-part { opacity: 1; transform: translateZ(var(--z)); }
+  .cm-as-stage { transform: rotateX(10deg) rotateY(-14deg); }
+}
