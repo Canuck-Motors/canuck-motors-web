@@ -1,3 +1,4 @@
+import styles from "./BrandDrive.module.css";
 import BrandDrive from "./BrandDrive";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
@@ -37,7 +38,7 @@ export default async function BrandsPage() {
       <main className="min-h-screen bg-white">
         <section className="relative isolate overflow-hidden bg-ink text-white">
           {/* Animated background (decoration only) */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+          <div aria-hidden="true" className={`${styles.scene} pointer-events-none absolute inset-0 -z-10`}>
             <div className="cm-grid-drift absolute inset-0 opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,.7)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.7)_1px,transparent_1px)] [background-size:64px_64px] [mask-image:radial-gradient(ellipse_at_75%_40%,#000_15%,transparent_70%)]" />
             <div className="cm-glow absolute -right-16 -top-20 h-96 w-96 rounded-full bg-brand/30 blur-3xl" />
             <div className="cm-glow absolute -bottom-28 left-1/3 h-72 w-72 rounded-full bg-brand/15 blur-3xl [animation-delay:-3s]" />
@@ -57,7 +58,7 @@ export default async function BrandsPage() {
               </div>
             </div>
           </div>
-          <div className="cm-container relative pb-20 pt-14 md:pb-28 md:pt-20">
+          <div className={`${styles.copy} cm-container relative pb-20 pt-14 md:pb-28 md:pt-20`}>
             <p className="cm-eyebrow">Fitment catalog</p>
             <h1 className="mt-3 text-4xl font-black tracking-[-0.045em] md:text-6xl">
               Browse by vehicle brand.

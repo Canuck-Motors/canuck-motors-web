@@ -49,11 +49,47 @@
 }
 
 @media (max-width: 1099px) {
+  .scene {
+    background: radial-gradient(ellipse 48% 64% at 80% 39%, #501419, transparent 95%), #0b0a0d;
+  }
+  .scene :global(.cm-glow) { display: none; }
+
   .car {
-    width: min(46vw, 150px);
-    top: 0;
-    right: 0;
-    transform: translateY(-4%);
+    width: 53%;
+    right: -3%;
+    top: 47%;
+    mask-image: radial-gradient(ellipse 50% 66% at center, black 52%, transparent);
+  }
+  .copy.copy {
+    padding-block: 3rem 4.5rem;
+  }
+  .copy > * { max-width: 51%; }
+  .copy h1 { font-size: clamp(2rem, 5vw, 3.25rem); text-wrap: balance; }
+  .copy p:last-child { margin-top: 1rem; line-height: 1.5; }
+}
+
+@media (max-width: 599px) {
+  .scene {
+    background: radial-gradient(ellipse 60% 32% at 50% 67%, #571419, transparent), #0b0a0d;
+  }
+  .copy.copy {
+    text-align: center;
+    padding-block: 2rem calc(min(50vw, 13rem) + 2.75rem);
+  }
+  .copy > * { max-width: 100%; }
+  .copy h1 { font-size: clamp(1.625rem, 7.6vw, 2.25rem); }
+  .copy p:last-child {
+    margin: .75rem auto 0;
+    max-width: 26rem;
+    font-size: .9rem;
+    text-wrap: pretty;
+  }
+  .car {
+    width: min(100%, 26rem);
+    top: auto;
+    right: 50%;
+    bottom: 1.5rem;
+    transform: translateX(50%);
   }
 }
 
