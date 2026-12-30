@@ -14,8 +14,14 @@ export default function AboutAxel() {
     const c = surface.current;
     const el = root.current;
     if (!v || !c || !el) return;
-    const paint = paintAxel(v, c);
-    if (!paint) return;
+    const draw = paintAxel(v, c);
+    if (!draw) return;
+    const ctx = c.getContext("2d");
+    // The clip ends with a "Hi! I'm Axel" speech bubble above the robot; keep the robot only on this page.
+    const paint = () => {
+      draw();
+      if (v.currentTime > 3.6) ctx?.clearRect(0, 0, c.width, 104);
+    };
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0, wait = 0, visible = true, alive = true;
     const tick = () => {
