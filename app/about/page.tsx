@@ -73,7 +73,7 @@ export default function AboutPage() {
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#fff7ed_0%,#ffffff_22%,#fafafa_100%)]">
-      <AboutHero eyebrow="About · Company" title="Who are we?" assembly>
+      <AboutHero eyebrow="About · Company" title="Who are we?">
         <p>
           Canuck Motors is a Canadian automotive parts brand focused on delivering dependable, OEM-grade components
           engineered for real-world driving conditions. Our portfolio includes precision-engineered brake pads, complete
