@@ -1,30 +1,50 @@
 .car {
   position: absolute;
-  width: min(44vw, 490px, calc(100% - 730px));
-  top: 46%;
-  right: max(1%, (100% - 1240px) / 2);
+  width: min(51vw, 590px, calc(125% - 890px));
+  aspect-ratio: 1672 / 941;
+  top: 45%;
+  right: max(0px, (100% - 1320px) / 2);
   transform: translateY(-50%);
   pointer-events: none;
+  mask-image: radial-gradient(ellipse 51% 75% at center, black 62%, transparent);
 }
 
-.lights {
+.photo {
+  position: absolute;
+  inset: 0;
+  background: url("./graphite.webp") center / cover no-repeat;
+  mask-image: linear-gradient(transparent, black 12%, black 88%, transparent);
+}
+
+/* Only dim the two LED clusters and their reflections on the wet floor.
+   All positions are relative to the image so the masks follow it at any size. */
+.photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 8.5% 7.8% at 28% 46%, #020305 74%, transparent),
+    radial-gradient(ellipse 8.5% 7.8% at 72% 46%, #020305 74%, transparent),
+    radial-gradient(ellipse 21% 18% at 28% 98%, #040609 55%, transparent),
+    radial-gradient(ellipse 21% 18% at 72% 98%, #040609 55%, transparent);
+  opacity: 0;
   animation: headlights 6.4s ease-in-out infinite;
 }
 
 @keyframes headlights {
-  0%, 12%, 95%, 100% { opacity: 0; }
-  29%, 77% { opacity: 1; }
+  0%, 55%, 100% { opacity: 0; }
+  70%, 89% { opacity: .96; }
 }
 
 @media (max-width: 1099px) {
   .car {
-    width: min(42vw, 158px);
+    width: min(46vw, 150px);
     top: 0;
-    right: 2%;
+    right: 0;
     transform: translateY(-4%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lights { animation: none; }
+  .photo::after { animation: none; }
 }
