@@ -17,6 +17,60 @@ const PARTS = [
 
 export default function AboutAssembly() {
   const root = useRef<HTMLDivElement>(null);
+  const spin = useRef<HTMLDivElement>(null);
+
+  // Drag to turn the pump 360 degrees; it keeps a little momentum, then eases back to the front after a pause.
+  useEffect(() => {
+    const box = root.current?.querySelector<HTMLElement>(".cm-as-box");
+    const el = spin.current;
+    if (!box || !el) return;
+    let angle = 0, vel = 0, dragging = false, lastX = 0, idleAt = 0, raf = 0;
+    const draw = () => (el.style.transform = `rotateY(${angle}deg)`);
+    const tick = (t: number) => {
+      if (!dragging) {
+        if (Math.abs(vel) > 0.05) {
+          angle += vel;
+          vel *= 0.95;
+        } else if (angle !== 0 && t - idleAt > 2500) {
+          const a = ((angle % 360) + 540) % 360 - 180; // shortest way back to 0
+          angle = a * 0.92;
+          if (Math.abs(angle) < 0.2) angle = 0;
+        }
+        draw();
+      }
+      if (dragging || vel !== 0 || angle !== 0) raf = requestAnimationFrame(tick);
+      else raf = 0;
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(tick); };
+    const down = (e: PointerEvent) => {
+      dragging = true; lastX = e.clientX; vel = 0;
+      box.setPointerCapture(e.pointerId);
+      root.current?.setAttribute("data-drag", "1");
+      kick();
+    };
+    const move = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX; lastX = e.clientX;
+      angle += dx * 0.6; vel = dx * 0.6; draw();
+    };
+    const up = () => {
+      if (!dragging) return;
+      dragging = false; idleAt = performance.now();
+      root.current?.removeAttribute("data-drag");
+      kick();
+    };
+    box.addEventListener("pointerdown", down);
+    box.addEventListener("pointermove", move);
+    box.addEventListener("pointerup", up);
+    box.addEventListener("pointercancel", up);
+    return () => {
+      cancelAnimationFrame(raf);
+      box.removeEventListener("pointerdown", down);
+      box.removeEventListener("pointermove", move);
+      box.removeEventListener("pointerup", up);
+      box.removeEventListener("pointercancel", up);
+    };
+  }, []);
 
   // Pause when off screen or the tab is hidden
   useEffect(() => {
@@ -37,10 +91,11 @@ export default function AboutAssembly() {
   }, []);
 
   return (
-    <div ref={root} className="cm-as-root pointer-events-none absolute inset-y-0 right-0 z-0 flex items-center justify-end" aria-hidden="true">
+    <div ref={root} className="cm-as-root pointer-events-none absolute inset-y-0 right-0 z-20 flex items-center justify-end" aria-hidden="true">
       <div className="cm-as-ring" />
-      <div className="cm-as-box">
+      <div className="cm-as-box" title="Drag to rotate">
         <div className="cm-as-persp">
+          <div ref={spin} className="cm-as-spin">
           <div className="cm-as-stage">
             {PARTS.map((p, i) => {
               const [x, y, w, h] = p.box;
@@ -69,6 +124,7 @@ export default function AboutAssembly() {
                 />
               );
             })}
+          </div>
           </div>
         </div>
       </div>

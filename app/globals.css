@@ -1015,6 +1015,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 639px) { .cm-as-root { --as-s: 0.24; } }
 .cm-as-box { position: relative; margin-top: 1rem; width: calc(520px * var(--as-s)); height: calc(780px * var(--as-s)); }
 .cm-as-persp { position: absolute; left: 0; top: 0; width: 520px; height: 780px; transform: scale(var(--as-s)); transform-origin: 0 0; perspective: 1400px; filter: drop-shadow(0 0 14px rgba(214, 40, 40, 0.35)) drop-shadow(0 22px 24px rgba(0, 0, 0, 0.5)); }
+.cm-as-box { pointer-events: auto; cursor: grab; touch-action: pan-y; user-select: none; }
+.cm-as-box:active { cursor: grabbing; }
+.cm-as-spin { position: absolute; inset: 0; transform-style: preserve-3d; }
+.cm-as-root[data-drag] .cm-as-stage { animation-play-state: paused !important; }
 .cm-as-stage { position: absolute; inset: 0; transform-style: preserve-3d; animation: cm-as-stage 10s infinite; }
 .cm-as-part { position: absolute; display: block; user-select: none; opacity: 0; animation: cm-as-part 10s infinite; }
 .cm-as-ring { position: absolute; right: 5%; top: 50%; width: min(34vw, 460px); aspect-ratio: 1; margin-top: calc(min(34vw, 460px) / -2); border-radius: 9999px; border: 1.5px dashed rgba(255, 255, 255, 0.14); background: radial-gradient(circle, rgba(214, 40, 40, 0.28), transparent 62%); animation: cm-as-ring 40s linear infinite; }
