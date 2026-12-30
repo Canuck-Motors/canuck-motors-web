@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
-import HeroProducts from "@/components/HeroProducts";
+import CategoryDial from "./CategoryDial";
 
 export const metadata: Metadata = {
   title: "Auto Part Categories",
@@ -48,23 +48,21 @@ export default async function CategoriesPage() {
     <>
       <main className="min-h-screen bg-white">
         <section className="relative overflow-hidden bg-ink text-white">
-          <span className="cm-smoke pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-brand/25 blur-3xl" />
-          <span className="cm-smoke pointer-events-none absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-orange-900/40 blur-3xl" style={{ animationDelay: "-3s" }} />
-          <span className="cm-speed pointer-events-none absolute inset-0" aria-hidden="true" />
+          <CategoryDial />
           <div className="cm-container relative py-14 md:py-24">
             <span className="cm-mask"><span className="cm-up cm-eyebrow" style={{ "--d": "0s" } as React.CSSProperties}>Browse smarter</span></span>
             <h1 className="mt-3 text-4xl font-black tracking-[-0.045em] md:text-6xl">
               <span className="cm-mask"><span className="cm-up" style={{ "--d": "0.1s" } as React.CSSProperties}>Shop by</span></span>
               <span className="cm-mask"><span className="cm-up text-brand" style={{ "--d": "0.22s" } as React.CSSProperties}>category.</span></span>
             </h1>
-            <span className="cm-mask mt-5 max-w-2xl">
+            <span className="cm-mask mt-5 max-w-2xl md:w-[54%]">
               <p className="cm-up text-white/65" style={{ "--d": "0.4s" } as React.CSSProperties}>
                 Start with the system or component you need, then use vehicle fitment to
                 confirm compatibility.
               </p>
             </span>
             <span className="cm-mask mt-6">
-              <p className="cm-up inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-white/70" style={{ "--d": "0.55s" } as React.CSSProperties}>
+              <p className="cm-up w-fit inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-white/70" style={{ "--d": "0.55s" } as React.CSSProperties}>
                 <span className="h-2 w-2 rounded-full bg-brand" />
                 {categories.length} categories · fitment verified
               </p>
@@ -73,9 +71,7 @@ export default async function CategoriesPage() {
           <div className="cm-stripe h-1 w-full" />
         </section>
 
-        {/* 3D water pump and brake pad come out of the banner and over the category cards */}
         <div className="relative z-10">
-        <HeroProducts className="cm-hp-cat" calmOn=".cm-cat-card" />
         <section className="cm-container relative z-[1] py-12 md:py-16">
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {categories.map((category, index) => (
