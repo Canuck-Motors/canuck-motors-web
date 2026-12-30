@@ -97,7 +97,7 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
   return (
     <div
       style={{ opacity: ready ? 1 : 0 }}
-      className={`fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.5rem)] right-2 z-50 w-[min(64vw,15rem,44dvh)] motion-reduce:hidden sm:bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+3.5rem)] sm:right-3 ${leaving || !ready ? "pointer-events-none" : "cm-axel-arrive"}`}
+      className={`fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.5rem)] right-2 z-50 w-[min(42vw,15rem,44dvh)] motion-reduce:hidden sm:w-[min(64vw,15rem,44dvh)] sm:bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+3.5rem)] sm:right-3 ${leaving || !ready ? "pointer-events-none" : "cm-axel-arrive"}`}
     >
       <button disabled={leaving || !ready} type="button" onClick={onOpen} aria-label="Hi! I'm Axel 👋 How can I help you today? Open chat"
         className="block w-full rounded-3xl focus-visible:outline-brand">
