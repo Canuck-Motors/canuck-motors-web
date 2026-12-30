@@ -16,6 +16,18 @@
   mask-image: linear-gradient(transparent, black 12%, black 88%, transparent);
 }
 
+/* Tint the backlight while leaving the LEDs and wet floor untouched. */
+.photo::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 26%;
+  background: #d62828;
+  mix-blend-mode: color;
+  mask-image:
+    linear-gradient(black 48%, transparent 56%),
+    linear-gradient(90deg, black 18%, transparent 22%, transparent 78%, black 82%);
+}
+
 /* Only dim the two LED clusters and their reflections on the wet floor.
    All positions are relative to the image so the masks follow it at any size. */
 .photo::after {
