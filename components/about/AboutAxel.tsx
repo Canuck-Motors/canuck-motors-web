@@ -17,10 +17,28 @@ export default function AboutAxel() {
     const draw = paintAxel(v, c);
     if (!draw) return;
     const ctx = c.getContext("2d");
-    // The clip ends with a "Hi! I'm Axel" speech bubble above the robot; keep the robot only on this page.
+    const tmp = document.createElement("canvas");
+    tmp.width = c.width;
+    tmp.height = c.height;
+    const tctx = tmp.getContext("2d");
+    // The clip starts with the robot larger than at the end (and ends with a speech bubble above it).
+    // Keep the robot one size all the way through and drop the bubble, on this page only.
+    let lastT = -1;
     const paint = () => {
+      const t = v.currentTime;
+      if (v.readyState < 2 || t === lastT) return;
+      lastT = t;
       draw();
-      if (v.currentTime > 3.6) ctx?.clearRect(0, 0, c.width, 104);
+      if (!ctx || !tctx) return;
+      if (t > 3.6) ctx.clearRect(0, 0, c.width, 104);
+      const u = Math.min(1, Math.max(0, (t - 3.0) / 1.2));
+      const k = u * u * (3 - 2 * u);
+      const sc = 0.82 + 0.18 * k; // robot height 302 at start, 248 at end
+      const bottom = 341 + 24 * k; // robot feet in the source frame
+      tctx.clearRect(0, 0, c.width, c.height);
+      tctx.drawImage(c, 0, 0);
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.drawImage(tmp, 0, 0, c.width, c.height, 205 - sc * 205, 365 - sc * bottom, sc * c.width, sc * c.height);
     };
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0, wait = 0, visible = true, alive = true;
