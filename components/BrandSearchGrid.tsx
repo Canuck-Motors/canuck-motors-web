@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUpRight, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Brand = {
   id: number;
@@ -82,24 +82,24 @@ function BrandMark({ name }: { name: string }) {
   const iconSlug = simpleIconSlugs[name];
   const color = colorFor(name);
   const hex = color.slice(1);
+  const [failed, setFailed] = useState(false);
+  const img = useRef<HTMLImageElement>(null);
 
-  const fallback = (extra: string) => (
-    <div
-      className={`items-center justify-center text-base font-black tracking-[0.08em] ${extra}`}
-      style={{ color }}
-      aria-hidden="true"
-    >
-      {initials(name)}
-    </div>
-  );
+  // The image can fail before React attaches onError (server-rendered page), so also check once after mount.
+  useEffect(() => {
+    const el = img.current;
+    if (el && el.complete && el.naturalWidth === 0) setFailed(true);
+  }, []);
 
-  if (!iconSlug) {
+  if (!iconSlug || failed) {
     return (
       <div
         className="flex h-14 w-24 items-center justify-center rounded-2xl border border-black/5 transition duration-300 group-hover:scale-105"
         style={{ backgroundColor: `${color}14` }}
       >
-        {fallback("flex")}
+        <div className="flex items-center justify-center text-base font-black tracking-[0.08em]" style={{ color }} aria-hidden="true">
+          {initials(name)}
+        </div>
       </div>
     );
   }
@@ -108,18 +108,13 @@ function BrandMark({ name }: { name: string }) {
     <div className="flex h-14 w-24 items-center justify-center rounded-2xl border border-black/5 bg-secondary/60 p-3 transition duration-300 group-hover:bg-brand-tint">
       {/* eslint-disable-next-line @next/next/no-img-element -- small external SVG with an onError fallback */}
       <img
+        ref={img}
         src={`https://cdn.simpleicons.org/${iconSlug}/${hex}`}
         alt={`${name} logo`}
         loading="lazy"
         className="max-h-8 max-w-[68px] object-contain transition duration-300 group-hover:scale-105"
-        onError={(event) => {
-          const image = event.currentTarget;
-          image.style.display = "none";
-          const next = image.nextElementSibling as HTMLElement | null;
-          if (next) next.style.display = "flex";
-        }}
+        onError={() => setFailed(true)}
       />
-      {fallback("hidden")}
     </div>
   );
 }
