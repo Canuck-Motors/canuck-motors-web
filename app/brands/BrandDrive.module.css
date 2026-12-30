@@ -8,12 +8,12 @@
 }
 
 .lights {
-  animation: headlights 4.8s ease-in-out infinite;
+  animation: headlights 6.4s ease-in-out infinite;
 }
 
 @keyframes headlights {
-  0%, 15%, 90%, 100% { opacity: 0; }
-  26%, 76% { opacity: 1; }
+  0%, 12%, 95%, 100% { opacity: 0; }
+  29%, 77% { opacity: 1; }
 }
 
 @media (max-width: 1099px) {
