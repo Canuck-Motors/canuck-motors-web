@@ -1,92 +1,76 @@
 import styles from "./BrandDrive.module.css";
 
-const silhouette = "M46 203 Q54 177 86 165 Q131 136 255 128 C310 96 353 69 431 69 Q505 67 581 112 L675 119 L684 133 L665 151 L676 183 L647 216 L631 218 C650 120 494 120 511 221 L256 223 C270 124 121 124 138 222 L52 216Z";
-
-function Wheel({ x }: { x: number }) {
-  return (
-    <g transform={`translate(${x} 202)`}>
-      <circle r="53" fill="#07070a" stroke="#28262b" strokeWidth="3" />
-      <circle r="43" fill="#0e0d12" stroke="url(#drive-chrome)" strokeWidth="3" />
-      <circle r="32" fill="#35353b" stroke="#aaa9b0" strokeDasharray="2 6" />
-      <path d="M-27 -16 Q-37 0 -27 16" stroke="#fe1829" strokeWidth="10" />
-      <g className={styles.wheel}>
-        {Array.from({length: 10}, (_, i) => (
-          <path key={i} transform={`rotate(${36 * i})`} d="M-3 0 L-7 -30 L-2 -41 H3 L-2 -29 L4 -3Z"
-            fill="url(#drive-chrome)" stroke="#151419" strokeWidth="1" />
-        ))}
-      </g>
-      <circle r="11" fill="#17171b" stroke="#b5b3ba" strokeWidth="2" />
-      <circle r="4" fill="#ed192c" />
-    </g>
-  );
-}
+const mirror = "translate(600 0) scale(-1 1)";
 
 export default function BrandDrive() {
   return (
-    <svg className={styles.car} viewBox="0 0 740 320" fill="none" aria-hidden="true" focusable="false">
+    <svg className={styles.car} viewBox="0 0 600 336" fill="none" aria-hidden="true" focusable="false">
       <defs>
-        <linearGradient id="drive-chrome" x2="0" y2="1">
-          <stop stopColor="#fafbff" /><stop offset=".3" stopColor="#8d909a" />
-          <stop offset=".56" stopColor="#fff" /><stop offset=".78" stopColor="#3f3c48" />
-          <stop offset="1" stopColor="#e8e9ee" />
+        <linearGradient id="front-paint" x2="0" y2="1">
+          <stop stopColor="white" /><stop offset=".25" stopColor="#847e8a" />
+          <stop offset=".38" stopColor="#fafaff" /><stop offset=".53" stopColor="#bebbc4" />
+          <stop offset=".61" stopColor="#fff" /><stop offset=".74" stopColor="#b4b3be" />
+          <stop offset=".95" stopColor="#49434b" /><stop offset="1" stopColor="#efb7b9" />
         </linearGradient>
-        <linearGradient id="drive-body" x2=".06" y2="1">
-          <stop stopColor="#fff" /><stop offset=".21" stopColor="#d0cfd8" />
-          <stop offset=".4" stopColor="#fff" /><stop offset=".55" stopColor="#f5f5fa" />
-          <stop offset=".63" stopColor="#aaa8b3" /><stop offset=".84" stopColor="#44424c" />
-          <stop offset=".96" stopColor="#eeeeef" /><stop offset="1" stopColor="#fa4a53" />
+        <linearGradient id="front-glass" x2=".28" y2="1">
+          <stop stopColor="#565767" /><stop offset=".34" stopColor="#191922" />
+          <stop offset=".9" stopColor="#050508" /><stop offset="1" stopColor="#33313b" />
         </linearGradient>
-        <linearGradient id="drive-glass" x2="1" y2=".4">
-          <stop stopColor="#05050b" /><stop offset=".39" stopColor="#474854" />
-          <stop offset=".49" stopColor="#14141b" /><stop offset=".86" stopColor="#060609" />
-          <stop offset="1" stopColor="#762332" />
+        <linearGradient id="front-metal">
+          <stop stopColor="#f34049" /><stop offset=".055" stopColor="#4f4651" />
+          <stop offset=".18" stopColor="#f9f9ff" /><stop offset=".52" stopColor="#75717b" />
+          <stop offset="1" stopColor="#eeeeff" />
         </linearGradient>
-        <radialGradient id="drive-light">
-          <stop stopColor="#ff464f" /><stop offset=".35" stopColor="#ff001c" stopOpacity=".68" />
-          <stop offset="1" stopColor="#ff001c" stopOpacity="0" />
+        <radialGradient id="front-beam">
+          <stop stopColor="white" /><stop offset=".19" stopColor="#f3f6ff" stopOpacity=".85" />
+          <stop offset=".55" stopColor="#ccdbff" stopOpacity=".26" />
+          <stop offset="1" stopColor="#dae7ff" stopOpacity="0" />
         </radialGradient>
-        <linearGradient id="drive-trail">
-          <stop stopColor="#fff" /><stop offset=".12" stopColor="#ff2835" />
-          <stop offset="1" stopColor="#ff0022" stopOpacity="0" />
-        </linearGradient>
-        <filter id="drive-blur" x="-25%" y="-100%" width="150%" height="300%">
-          <feGaussianBlur stdDeviation="5" />
-        </filter>
-      </defs>
-      <ellipse cx="430" cy="177" rx="378" ry="132" fill="url(#drive-light)" opacity=".62" />
-      <g className={styles.streak} stroke="url(#drive-trail)">
-        <path d="M325 95H920 M460 103H817 M148 197H860 M398 233H964" strokeWidth="2" />
-        <path d="M310 150H934 M495 187H1010" strokeWidth="5" />
-      </g>
-      <ellipse cx="365" cy="256" rx="380" ry="22" fill="url(#drive-light)" />
-      <ellipse cx="360" cy="251" rx="298" ry="9" fill="#030308" />
-      <g id="drive-coupe">
-        <path d="M53 215L127 162L577 135L652 193L621 221L142 228Z" fill="#090810" />
-        <Wheel x={195} /><Wheel x={571} />
-        <path d={silhouette} fill="url(#drive-body)" stroke="#fff" strokeWidth="1.5" />
-        <path d="M263 129 Q345 73 424 74 Q485 71 548 115 L494 127Z" fill="url(#drive-glass)" />
-        <path d="M275 128 L344 91 L306 129Z M453 77 L482 126 H467Z" fill="#08080c" />
-        <path d="M347 91 Q415 61 490 87" stroke="#fff" strokeWidth="2" />
-        <path d="M304 131 L287 151 L304 206 L451 193 L492 128" stroke="#33343e" strokeWidth="1.4" />
-        <path d="M259 218 Q398 206 526 138 L491 195 L472 218Z" fill="#16151c" />
-        <path d="M291 218 L489 193 L465 214Z" fill="#676775" />
-        <path d="M242 153 Q340 169 510 136 Q589 117 661 124" stroke="#fff" strokeWidth="3" />
-        <path d="M108 158 L179 142 L146 153Z M421 139 H450 L442 143 H421Z" fill="#1a1820" />
-        <path d="M330 130 L312 116 Q293 112 294 124 L316 132Z" fill="#16141d" />
-        <path d="M296 117 Q312 109 322 119" stroke="#ff2938" strokeWidth="4" />
-        <path d="M54 199 L111 186 L99 211 L54 212Z M41 213 L139 221 L138 228 L36 219Z M628 203 L673 177 L648 218 L630 219Z" fill="#09090c" />
-        <path d="M253 224 L513 219 M44 218 L122 224" stroke="#ff2635" strokeWidth="4" />
-        <path d="M74 173 L139 159 L108 179 L62 184Z M609 130 L680 129 L665 145Z" fill="#100f15" />
-        <g className={styles.lamps}>
-          <ellipse cx="78" cy="177" rx="87" ry="21" fill="url(#drive-light)" />
-          <ellipse cx="663" cy="136" rx="73" ry="21" fill="url(#drive-light)" />
-          <path d="M64 180 L106 173 L127 164 M625 133 L675 133 L662 141" stroke="#ff1328" strokeWidth="7" />
-          <path d="M64 180 L106 173 L127 164 M625 133 L675 133 L662 141" stroke="#fff" strokeWidth="2.5" />
-          <path d="M673 134H971" stroke="url(#drive-trail)" strokeWidth="3" />
+        <radialGradient id="front-floor">
+          <stop stopColor="#fc253b" /><stop offset="1" stopColor="#cf1421" stopOpacity="0" />
+        </radialGradient>
+        <pattern id="front-mesh" width="10" height="7" patternUnits="userSpaceOnUse">
+          <path d="M0 0L5 3.5 10 0M0 7L5 3.5 10 7" stroke="#363339" strokeWidth="1.2" />
+        </pattern>
+        <g id="front-half">
+          <rect x="68" y="174" width="69" height="119" rx="13" fill="#050508" stroke="#242127" strokeWidth="3" />
+          <path d="M127 132L87 115 Q76 92 44 102 Q32 107 42 119 L87 125 L111 142" fill="#08080c" />
+          <path d="M39 112 Q41 96 76 103 L88 115Z" fill="url(#front-paint)" />
+          <path d="M300 32 Q209 32 175 48 Q159 56 115 121 L83 137 Q59 159 62 214 L71 264 L93 273 L300 279" fill="url(#front-paint)" />
+          <path d="M300 41 Q210 41 178 55 L133 119 Q210 108 300 111" fill="url(#front-glass)" />
+          <path d="M300 46 Q205 45 182 58 L158 99 L193 62Z" fill="#fff" opacity=".16" />
+          <path d="M175 49 L129 120 L113 128 Q157 60 175 49" fill="url(#front-metal)" />
+          <path d="M300 116 Q190 115 129 128 L208 183 L300 195" fill="url(#front-paint)" />
+          <path d="M143 128 Q168 130 191 139 L228 178 L207 172Z" fill="#5a555e" />
+          <path d="M150 128 L214 171 L177 137Z" fill="#16151d" />
+          <path d="M201 145 L237 180 L300 189" stroke="white" strokeWidth="2" />
+          <path d="M116 122 Q56 139 62 210 L78 175 L181 165 Q143 117 116 122" fill="url(#front-metal)" />
+          <path d="M76 152 L157 164 L209 191 L119 186 Q80 180 76 152Z" fill="#080910" stroke="#797985" strokeWidth="2" />
+          <path id="front-led" d="M85 159 L114 177 L190 186 M93 158 L152 168 L175 179" strokeWidth="4" strokeLinejoin="round" />
+          <use href="#front-led" stroke="#636575" />
+          <circle cx="130" cy="171" r="7" fill="#191924" stroke="#727689" strokeWidth="2" />
+          <path d="M74 193 L147 204 L175 262 L83 253Z" fill="#08080b" />
+          <path d="M84 206 L145 216 L94 217 M89 221 L150 231 L96 232 M91 236 L160 246 L102 247" fill="url(#front-metal)" />
+          <path d="M157 205 L206 219 L192 262Z" fill="#fff" />
+          <path d="M300 200 L217 204 L175 268 L300 269" fill="#040406" />
+          <path d="M300 209 L222 212 L192 261 L300 262" fill="url(#front-mesh)" />
+          <path d="M300 271 L171 267 L67 254 L57 270 L194 282 L300 282" fill="#08080b" />
+          <path d="M68 267 L159 275 L190 274" stroke="#ff1a35" strokeWidth="3" />
         </g>
-        <path className={styles.trace} d={silhouette} pathLength="100" stroke="#ff3744" strokeWidth="3" />
+        <g id="front-lit">
+          <ellipse cx="130" cy="171" rx="107" ry="49" fill="url(#front-beam)" />
+          <ellipse cx="130" cy="171" rx="129" ry="6" fill="url(#front-beam)" />
+          <use href="#front-led" stroke="white" />
+          <circle cx="130" cy="171" r="8" fill="white" />
+          <ellipse cx="130" cy="301" rx="103" ry="16" fill="url(#front-beam)" opacity=".36" />
+        </g>
+      </defs>
+      <ellipse cx="300" cy="290" rx="300" ry="40" fill="url(#front-floor)" />
+      <ellipse cx="300" cy="286" rx="248" ry="10" fill="#040407" />
+      <use href="#front-half" x="0.65" /><use href="#front-half" transform={mirror} />
+      <g className={styles.lights}>
+        <use href="#front-lit" /><use href="#front-lit" transform={mirror} />
       </g>
-      <use href="#drive-coupe" transform="translate(0 321) scale(1 -.26)" opacity=".16" filter="url(#drive-blur)" />
     </svg>
   );
 }

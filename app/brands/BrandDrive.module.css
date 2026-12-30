@@ -1,31 +1,30 @@
 .car {
-  position:absolute;
-  pointer-events:none;
-  width:min(45vw, 668px, calc(100% - 750px));
-  right:max(0px, (100% - 1390px) / 2);
-  top:46%;
-  transform:translateY(-50%);
-  overflow:visible;
+  position: absolute;
+  width: min(44vw, 490px, calc(100% - 730px));
+  top: 46%;
+  right: max(1%, (100% - 1240px) / 2);
+  transform: translateY(-50%);
+  pointer-events: none;
 }
-.wheel { transform-origin:0 0; transform-box:view-box; animation:spin 3s linear infinite; }
-.streak { animation:pass 2.4s ease-in-out infinite; }
-.lamps { animation:pulse 3.6s ease-in-out infinite; }
-.trace { stroke-dasharray:13 87; animation:glint 4.8s ease-in-out infinite; }
-@keyframes spin { to { transform:rotate(-360deg); } }
-@keyframes pass {
-  from { transform:translateX(-25%); opacity:0; }
-  35% { opacity:.95; }
-  to { transform:translateX(21%); opacity:0; }
+
+.lights {
+  animation: headlights 4.8s ease-in-out infinite;
 }
-@keyframes pulse { 50% { opacity:.62; } }
-@keyframes glint { from {stroke-dashoffset:13} to {stroke-dashoffset:-87} }
-@media(max-width:1149px) {
-  .car { width:33vw; right:1%; top:17%; }
+
+@keyframes headlights {
+  0%, 15%, 90%, 100% { opacity: 0; }
+  26%, 76% { opacity: 1; }
 }
-@media(max-width:1099px) {
-  .car { width:min(49vw, 246px); top:0; right:1%; transform:translateY(-9%); }
+
+@media (max-width: 1099px) {
+  .car {
+    width: min(42vw, 158px);
+    top: 0;
+    right: 2%;
+    transform: translateY(-4%);
+  }
 }
-@media(prefers-reduced-motion:reduce) {
-  .wheel, .lamps, .trace, .streak {animation:none}
-  .trace, .streak {opacity:0}
+
+@media (prefers-reduced-motion: reduce) {
+  .lights { animation: none; }
 }
