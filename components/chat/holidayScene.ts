@@ -87,15 +87,29 @@ function halloween(c: Paint, image: HTMLImageElement, t: number) {
 }
 
 function christmas(c: Paint, image: HTMLImageElement, t: number) {
-  const drive = 1 - Math.pow(1 - Math.min(t / 2.2, 1), 3);
-  const fly = 1 - Math.pow(1 - Math.min(t / 2.1, 1), 3);
+  // The sleigh and reindeer share one flight path. The harness follows
+  // the two attachment points as the reindeer bounds ahead of the runners.
+  const flight = 1 - Math.pow(1 - Math.min(t / 2.35, 1), 3);
   const wave = Math.sin(7 * t) * ease(t - 1) * (1 - ease(t - 3.5));
+  const lift = 7 * Math.sin(3 * t) + 25 * (1 - flight);
+  const stride = 7 * Math.sin(t * 5);
   c.save();
-  c.translate(-334 * (1 - drive), 4 * Math.sin(13 * t) * (1 - drive));
-  // Driver behind the windshield, with a separately pivoted mitten.
+  c.translate(-384 * (1 - flight), lift);
+  const y = 190 + stride;
+  c.beginPath();
+  c.moveTo(249, 278);
+  c.quadraticCurveTo(282, 263 + stride, 334, y - 5);
+  c.lineWidth = 5;
+  c.strokeStyle = "#692605";
+  c.stroke();
+  c.lineWidth = 2.5;
+  c.strokeStyle = "#ffdc7e";
+  c.stroke();
+
+  // Santa sits behind the sleigh's curved front, with a pivoting mitten.
   c.save();
-  c.translate(46, 115 + 28 * (1 - drive));
-  c.scale(0.43, 0.43);
+  c.translate(57, 122);
+  c.scale(0.44, 0.44);
   c.save();
   c.clip(new Path2D("M0 0H300V208H418V418H0Z"));
   c.drawImage(image, 0, 0, 418, 418, 0, 0, 418, 418);
@@ -104,16 +118,11 @@ function christmas(c: Paint, image: HTMLImageElement, t: number) {
   c.rotate(wave * 0.19);
   c.drawImage(image, 300, 12, 118, 207, -56, -192, 118, 207);
   c.restore();
-  c.drawImage(image, 0, 418, 418, 222, 17, 214, 315, 167);
-  glow(c, 272, 289, 33, "rgba(255,249,192,.85)");
-  c.restore();
+  c.drawImage(image, 0, 418, 418, 210, 9, 234, 259, 130);
 
-  const x = -60 + fly * 373;
-  const y = 228 - Math.sin(Math.PI * fly) * 33 - fly * 39 + 6 * Math.sin(t * 5);
-  c.save();
-  c.translate(x, y);
-  c.rotate(-0.22 * Math.sin(Math.PI * 2 * fly));
-  c.drawImage(image, 422, 0, 318, 334, -69, -73, 138, 146);
+  c.translate(315, y);
+  c.rotate(-0.15 * Math.sin(Math.PI * 2 * flight));
+  c.drawImage(image, 422, 0, 318, 334, -68, -71, 136, 142);
   glow(c, 44, -36, 19, "rgba(255,70,35,.8)");
   c.restore();
   c.fillStyle = "white";
