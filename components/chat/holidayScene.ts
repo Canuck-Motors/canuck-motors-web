@@ -1,0 +1,162 @@
+// Transparent 392px canvas. Keep the greeting above drawGenie's 27.5% split.
+type Paint = CanvasRenderingContext2D;
+type Holiday = "halloween" | "christmas";
+
+function ease(t: number) {
+  const u = Math.min(1, Math.max(0, t));
+  return u * u * (3 - 2 * u);
+}
+
+function glow(c: Paint, x: number, y: number, r: number, color: string) {
+  const light = c.createRadialGradient(x, y, 0, x, y, r);
+  light.addColorStop(0, color);
+  light.addColorStop(1, "transparent");
+  c.fillStyle = light;
+  c.fillRect(x - r, y - r, 2 * r, 2 * r);
+}
+
+function coffin(c: Paint, lid: boolean) {
+  const shape = new Path2D("M154 140H238L280 202L246 366H146L112 202Z");
+  const wood = c.createLinearGradient(112, 0, 280, 0);
+  wood.addColorStop(0, "#311b42");
+  wood.addColorStop(0.32, lid ? "#72468a" : "#170f26");
+  wood.addColorStop(1, "#280e32");
+  c.fillStyle = wood;
+  c.fill(shape);
+  c.strokeStyle = "#21112d";
+  c.lineWidth = 11;
+  c.stroke(shape);
+  c.strokeStyle = "#e6ad57";
+  c.lineWidth = 4;
+  c.stroke(shape);
+  if (lid) {
+    c.save();
+    c.clip(shape);
+    for (let x = 136; x < 280; x += 29) {
+      c.fillStyle = "#1b0d2855";
+      c.fillRect(x, 140, 3, 226);
+    }
+    c.fillStyle = "#ffb34c";
+    c.fill(new Path2D("M196 241L184 224L178 239Q140 210 124 243Q150 239 153 262Q171 251 196 280Q219 251 239 262Q243 239 268 243Q252 210 214 239L208 224Z"));
+    c.restore();
+  }
+}
+
+function halloween(c: Paint, image: HTMLImageElement, t: number) {
+  const open = ease((t - 0.42) / 1.05);
+  const rise = 0.34 * ease((t - 1.02) / 0.52) + 0.66 * ease((t - 1.68) / 0.77);
+  c.save();
+  c.translate(196, 360);
+  c.rotate(0.038 * Math.sin(28 * t) * (1 - open));
+  c.translate(-196, -360);
+  coffin(c, false);
+  glow(c, 196, 250, 135, "rgba(151,255,66," + open + ")");
+  // Swing the lid around the left hinge, exposing the inside first.
+  c.save();
+  c.translate(112, 205);
+  c.transform(Math.cos(open * 2.12), -0.14 * Math.sin(open * Math.PI), 0, 1, 0, 0);
+  c.translate(-112, -205);
+  coffin(c, true);
+  c.restore();
+  c.restore();
+
+  if (rise > 0) {
+    c.save();
+    c.clip(new Path2D("M0 108H392V314H270L254 331H138L122 314H0Z"));
+    c.translate(196, 377 - rise * 137 + 4 * Math.sin(t * 4));
+    c.rotate(0.09 * Math.sin(t * 3.5));
+    const size = 142 + 103 * rise;
+    c.drawImage(image, -size / 2, -size / 2, size, size);
+    c.restore();
+    c.fillStyle = "#30163f";
+    c.fill(new Path2D("M138 330L254 330L246 366H146Z"));
+    c.fillStyle = "#ffc263";
+    c.fillRect(138, 330, 116, 5);
+  }
+  for (let i = 0; i < 6; i++) {
+    const p = (t - 0.78 - i * 0.39) / 1.55;
+    if (p <= 0 || p >= 1) continue;
+    c.save();
+    c.translate(196 + (i % 2 ? 1 : -1) * p * 184, 230 - 105 * p + 18 * Math.sin(i + p * 6));
+    c.scale(1, 0.9 + 0.55 * Math.sin(p * 27));
+    c.globalAlpha = Math.sin(Math.PI * p);
+    c.fillStyle = i % 2 ? "#ff982e" : "#ae72ec";
+    c.fill(new Path2D("M0 0L-4 -7L-5 -3Q-18 -11 -23 0Q-13 -2 -12 5Q-5 2 0 11Q5 2 12 5Q13 -2 23 0Q18 -11 5 -3L4 -7Z"));
+    c.restore();
+  }
+}
+
+function christmas(c: Paint, image: HTMLImageElement, t: number) {
+  const drive = 1 - Math.pow(1 - Math.min(t / 2.2, 1), 3);
+  const fly = 1 - Math.pow(1 - Math.min(t / 2.1, 1), 3);
+  const wave = Math.sin(7 * t) * ease(t - 1) * (1 - ease(t - 3.5));
+  c.save();
+  c.translate(-334 * (1 - drive), 4 * Math.sin(13 * t) * (1 - drive));
+  // Driver behind the windshield, with a separately pivoted mitten.
+  c.save();
+  c.translate(46, 115 + 28 * (1 - drive));
+  c.scale(0.43, 0.43);
+  c.save();
+  c.clip(new Path2D("M0 0H300V208H418V418H0Z"));
+  c.drawImage(image, 0, 0, 418, 418, 0, 0, 418, 418);
+  c.restore();
+  c.translate(356, 204);
+  c.rotate(wave * 0.19);
+  c.drawImage(image, 300, 12, 118, 207, -56, -192, 118, 207);
+  c.restore();
+  c.drawImage(image, 0, 418, 418, 222, 17, 214, 315, 167);
+  glow(c, 272, 289, 33, "rgba(255,249,192,.85)");
+  c.restore();
+
+  const x = -60 + fly * 373;
+  const y = 228 - Math.sin(Math.PI * fly) * 33 - fly * 39 + 6 * Math.sin(t * 5);
+  c.save();
+  c.translate(x, y);
+  c.rotate(-0.22 * Math.sin(Math.PI * 2 * fly));
+  c.drawImage(image, 422, 0, 318, 334, -69, -73, 138, 146);
+  glow(c, 44, -36, 19, "rgba(255,70,35,.8)");
+  c.restore();
+  c.fillStyle = "white";
+  for (let i = 0; i < 24; i++) {
+    const dy = (i * 53 + t * (26 + i)) % 268;
+    c.globalAlpha = Math.sin(Math.PI * dy / 268) * 0.85;
+    c.beginPath();
+    c.arc(19 + (i * 79) % 351 + Math.sin(t + i) * 10, 110 + dy, 1.7 + i % 3, 0, 7);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+function greeting(c: Paint, t: number) {
+  const reveal = ease((t - 2.52) / 0.48);
+  if (!reveal) return;
+  c.save();
+  c.globalAlpha = reveal;
+  c.translate(0, 12 * (1 - reveal));
+  c.fillStyle = "#fff";
+  c.beginPath();
+  c.roundRect(14, 6, 364, 87, 27);
+  c.fill();
+  c.fill(new Path2D("M165 90L189 106L210 90Z"));
+  c.fillStyle = "#161619";
+  c.textAlign = "center";
+  c.font = "bold 31px system-ui, sans-serif";
+  c.fillText("Hi! I’m Axel 👋", 196, 44, 333);
+  c.font = "bold 23px system-ui, sans-serif";
+  c.fillText("How can I help you today?", 196, 76, 336);
+  c.restore();
+}
+
+export async function loadScene(kind: Holiday, canvas: HTMLCanvasElement) {
+  const c = canvas.getContext("2d");
+  if (!c) throw new Error("Canvas unavailable");
+  const image = new Image();
+  image.src = "/chat/" + kind + ".webp";
+  await image.decode();
+  const draw = kind === "halloween" ? halloween : christmas;
+  return (seconds: number) => {
+    c.clearRect(0, 0, 392, 392);
+    draw(c, image, seconds);
+    greeting(c, seconds);
+  };
+}

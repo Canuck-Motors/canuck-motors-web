@@ -1,16 +1,43 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { eventLook } from "@/lib/promo";
 import { paintAxel } from "./paintAxel";
 import { drawGenie } from "./drawGenie";
 import { usePathname } from "next/navigation";
 
 import { shouldPlay, markPlayed } from "./introSession";
 
+type Holiday = "halloween" | "christmas";
+
+// Root layouts can survive navigation after an offer is stopped. Check the
+// public live-only promotions policy once, only when an intro is due.
+async function currentHoliday(signal: AbortSignal): Promise<Holiday | null> {
+  const { data } = await createClient()
+    .from("promotions")
+    .select("content, ends_at")
+    .order("starts_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(1)
+    .abortSignal(signal)
+    .maybeSingle();
+  if (!data?.content || !(Date.parse(data.ends_at) > Date.now() + 8000)) return null;
+  const { sign_top, badge, headline } = data.content;
+  const { motif } = eventLook(data.content);
+  if (motif === "pumpkin") return "halloween";
+  // Generic "holiday" sales also use the ornament motif. Keep those on the car.
+  if (motif === "ornament" && [sign_top, badge, headline].some((s) => /christmas|xmas/i.test(s ?? ""))) {
+    return "christmas";
+  }
+  return null;
+}
+
 export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: boolean; onOpen: () => void; onActive?: (on: boolean) => void }) {
   const path = usePathname() ?? "";
   const surface = useRef<HTMLCanvasElement>(null);
   const player = useRef<HTMLVideoElement>(null);
+  const [holiday, setHoliday] = useState<Holiday | null>(null);
   const [show, setShow] = useState(false);
   const [ready, setReady] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -35,16 +62,71 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
     if (!shouldPlay(path, hasChat)) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (reduced.matches) return;
-    const cancel = () => setShow(false);
+    const controller = new AbortController();
+    let active = true;
+    const selection = currentHoliday(controller.signal).catch(() => null);
+    const deadline = window.setTimeout(() => controller.abort(), 2000);
+    const cancel = () => {
+      active = false;
+      controller.abort();
+      setShow(false);
+    };
     reduced.addEventListener("change", cancel);
-    const timer = window.setTimeout(() => {
-      if (!reduced.matches) setShow(true);
+    const timer = window.setTimeout(async () => {
+      const kind = await selection;
+      window.clearTimeout(deadline);
+      if (active && !reduced.matches) {
+        setHoliday(kind);
+        setShow(true);
+      }
     }, 650);
     return () => {
+      active = false;
+      controller.abort();
+      window.clearTimeout(deadline);
       window.clearTimeout(timer);
       reduced.removeEventListener("change", cancel);
     };
   }, [path, hasChat]);
+
+  useEffect(() => {
+    const canvas = surface.current;
+    if (!show || !holiday || !canvas) return;
+    let active = true;
+    let frame = 0;
+    const fallback = () => {
+      if (active) setHoliday(null);
+    };
+    const timeout = window.setTimeout(fallback, 3000);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShow(false);
+    };
+    document.addEventListener("keydown", escape);
+    async function play(kind: Holiday, target: HTMLCanvasElement) {
+      const { loadScene } = await import("./holidayScene");
+      if (!active) return;
+      const paint = await loadScene(kind, target);
+      if (!active) return;
+      window.clearTimeout(timeout);
+      const start = performance.now();
+      const tick = (now: number) => {
+        const seconds = Math.min(5, (now - start) / 1000);
+        paint(seconds);
+        if (seconds < 5) frame = requestAnimationFrame(tick);
+        else setLeaving(true);
+      };
+      tick(start);
+      setReady(true);
+      markPlayed();
+    }
+    void play(holiday, canvas).catch(fallback);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [show, holiday]);
 
   useEffect(() => {
     const video = player.current;
@@ -91,7 +173,7 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
       document.removeEventListener("keydown", escape);
       video.pause();
     };
-  }, [show]);
+  }, [show, holiday]);
 
   if (!show || path !== "/") return null;
   return (
@@ -101,16 +183,18 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
     >
       <button disabled={leaving || !ready} type="button" onClick={onOpen} aria-label="Hi! I'm Axel 👋 How can I help you today? Open chat"
         className="block w-full rounded-3xl focus-visible:outline-brand">
-        <video
-          ref={player}
-          src="/chat/axel-matte.mp4"
-          muted
-          playsInline
-          disablePictureInPicture
-          aria-hidden="true"
-          onError={() => setShow(false)}
-          style={{ position: "absolute", width: 2, height: 4, opacity: 0, pointerEvents: "none" }}
-        />
+        {!holiday && (
+          <video
+            ref={player}
+            src="/chat/axel-matte.mp4"
+            muted
+            playsInline
+            disablePictureInPicture
+            aria-hidden="true"
+            onError={() => setShow(false)}
+            style={{ position: "absolute", width: 2, height: 4, opacity: 0, pointerEvents: "none" }}
+          />
+        )}
         <canvas
           ref={surface}
           width={392}
