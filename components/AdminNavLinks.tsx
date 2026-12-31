@@ -14,6 +14,7 @@ import {
   ImageIcon,
   RotateCcw,
   ShieldCheck,
+  Star,
   Tags,
   UploadCloud,
   Users,
@@ -49,6 +50,7 @@ export function AdminNavLinks({
     ? [
         ...baseLinks,
         { href: "/admin/warranties", label: "Warranties", icon: ShieldCheck },
+        { href: "/admin/reviews", label: "Reviews", icon: Star },
         { href: "/admin/users", label: "Users", icon: Users },
         { href: "/admin/blog", label: "Blog", icon: Newspaper },
         { href: "/admin/navigation", label: "Top menu", icon: PanelTop },

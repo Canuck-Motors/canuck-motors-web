@@ -10,6 +10,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isAmazonRedirectOn } from "@/lib/fulfillment-mode";
 import Image from "next/image";
 import { imageUrl, isVideo } from "@/lib/product-images";
 import ReturnPhotos from "@/components/account/ReturnPhotos";
@@ -154,6 +155,13 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
     }
     for (const r of prodRows ?? []) slugByProduct.set(r.id, String(r.slug ?? r.id));
   }
+
+  // Same rule as the product page: received from us, and we still sell on our own site
+  const canReview =
+    order.fulfillment_status === "delivered" &&
+    ["paid", "partially_refunded"].includes(String(order.payment_status)) &&
+    !["cancelled", "refunded"].includes(String(order.status)) &&
+    !(await isAmazonRedirectOn());
 
   const activeItemCount = (items ?? []).filter((i) => !i.cancelled_on).length;
 
@@ -870,6 +878,11 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                         <p className="mt-1 text-sm text-muted-foreground">
                           Quantity: {item.quantity}
                         </p>
+                        {canReview && !item.cancelled_on && item.product_id != null && (
+                          <Link href={`/product/${slugByProduct.get(item.product_id) ?? item.product_id}#reviews`} className="mt-2 inline-block text-sm font-bold text-brand hover:underline">
+                            Write a review
+                          </Link>
+                        )}
                         {(returnedQty.get(item.id) ?? 0) > 0 && (
                           <p className="mt-2 inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                             You ordered {item.quantity} · returning {returnedQty.get(item.id)}

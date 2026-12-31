@@ -11,7 +11,8 @@ import FitCheck from "@/components/product/FitCheck";
 import StickyBuyBar from "@/components/product/StickyBuyBar";
 import ProductReviews from "@/components/ProductReviews";
 import StarRating from "@/components/StarRating";
-import { ratingForSku } from "@/lib/amazon-reviews";
+import { getProductReviews } from "@/lib/product-reviews";
+import { summarize } from "@/lib/review-rules";
 import ProductGallery from "@/components/ProductGallery";
 import { getProductImages } from "@/lib/product-images";
 import { getFitments, getInterchanges, getOeNumbers, getSpecs } from "@/lib/product-details";
@@ -192,7 +193,7 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  const [categoryName, compatibilityCount, specs, fitments, oe, interchanges, images] =
+  const [categoryName, compatibilityCount, specs, fitments, oe, interchanges, images, reviews] =
     await Promise.all([
       getCategoryName(product.product_category_id),
       getCompatibilityCount(product.id),
@@ -201,6 +202,7 @@ export default async function ProductDetailPage({
       getOeNumbers(product.id),
       getInterchanges(product.id),
       getProductImages(product.id),
+      getProductReviews(product.id, product.sku),
     ]);
 
   const canonicalSlug = product.slug ?? String(product.id);
@@ -353,9 +355,9 @@ export default async function ProductDetailPage({
             )}
 
             {(() => {
-              const rating = ratingForSku(product.sku);
-              return rating ? (
-                <a href="#product-reviews-heading" className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-ink/80 hover:text-brand">
+              const rating = summarize(reviews);
+              return rating.count ? (
+                <a href="#reviews" data-open-tab="reviews" className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-ink/80 hover:text-brand">
                   <StarRating rating={rating.average} />
                   <span>
                     {rating.average.toFixed(1)} ({rating.count} {rating.count === 1 ? "review" : "reviews"})
@@ -433,15 +435,14 @@ export default async function ProductDetailPage({
         </div>
 
         <ProductTabs
-          fancy={product.sku?.toLowerCase() === "cm1012h"}
+          reviews={<ProductReviews productId={product.id} sku={product.sku} reviews={reviews} />}
+          reviewCount={reviews.length}
           description={description}
           specs={specs}
           fitments={fitments}
           oe={oe}
           interchanges={interchanges}
         />
-
-        <ProductReviews sku={product.sku} />
 
         <StickyBuyBar name={withMaterial(product.product_name, product.sku)} price={product.price} />
         <div className="h-20 md:hidden" aria-hidden="true" />

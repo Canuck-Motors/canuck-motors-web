@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Car, FileText, Hash, ListChecks, Tags, type LucideIcon } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Car, FileText, Hash, ListChecks, Star, Tags, type LucideIcon } from "lucide-react";
 
 type Spec = { name: string; value: string };
 type PartNumber = { brand: string; number: string };
@@ -139,29 +139,31 @@ export default function ProductTabs({
   fitments,
   oe,
   interchanges,
-  fancy = false,
+  reviews,
+  reviewCount,
 }: {
-  fancy?: boolean;
+  reviews: ReactNode;
+  reviewCount: number;
   description: string;
   specs: Spec[];
   fitments: Fitment[];
   oe: PartNumber[];
   interchanges: PartNumber[];
 }) {
-  const tabs: { id: string; label: string; name: string; count?: string; Icon: LucideIcon }[] = [
-    { id: "description", label: "Description", name: "Description", Icon: FileText },
-    { id: "specification", label: "Specification", name: "Specification", Icon: ListChecks },
-    { id: "compatibility", label: `Vehicle Compatibility (${fitments.length.toLocaleString()})`, name: "Vehicle Compatibility", count: fitments.length.toLocaleString(), Icon: Car },
-    { id: "oe", label: `OE Parts Number (${oe.length})`, name: "OE Parts Number", count: String(oe.length), Icon: Hash },
-    { id: "other", label: `Other Part Numbers (${interchanges.length})`, name: "Other Part Numbers", count: String(interchanges.length), Icon: Tags },
+  const tabs: { id: string; name: string; count?: string; Icon: LucideIcon }[] = [
+    { id: "reviews", name: "Reviews", count: String(reviewCount), Icon: Star },
+    { id: "description", name: "Description", Icon: FileText },
+    { id: "specification", name: "Specification", Icon: ListChecks },
+    { id: "compatibility", name: "Vehicle Compatibility", count: fitments.length.toLocaleString(), Icon: Car },
+    { id: "oe", name: "OE Parts Number", count: String(oe.length), Icon: Hash },
+    { id: "other", name: "Other Part Numbers", count: String(interchanges.length), Icon: Tags },
   ];
   const [active, setActive] = useState("description");
   const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
 
-  // Slide the red pill under the active tab (fancy bar only)
+  // Slide the red pill under the active tab
   useLayoutEffect(() => {
-    if (!fancy) return;
     const place = () => {
       const el = btnRefs.current[active];
       if (!el) return;
@@ -172,9 +174,14 @@ export default function ProductTabs({
       }
     };
     place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [active, fancy]);
+    // Again when the bar changes width: window size, the web font arriving, or a new review in the count
+    const list = btnRefs.current[active]?.parentElement;
+    if (!list) return;
+    const watch = new ResizeObserver(place);
+    watch.observe(list);
+    for (const el of list.children) watch.observe(el);
+    return () => watch.disconnect();
+  }, [active]);
   const base = useId();
 
   // Links like <a href="#compatibility"> open that tab and scroll to it
@@ -214,8 +221,7 @@ export default function ProductTabs({
   // Every panel stays in the HTML (hidden attribute), so search engines
   // and AI crawlers still read all the content.
   return (
-    <section id="product-tabs" className="mt-14 scroll-mt-28 rounded-[28px] border border-black/5 bg-white shadow-[0_16px_46px_rgba(0,0,0,0.06)]">
-      {fancy ? (
+    <section id="product-tabs" className="mt-14 scroll-mt-44 md:scroll-mt-28 rounded-[28px] border border-black/5 bg-white shadow-[0_16px_46px_rgba(0,0,0,0.06)]">
         <div className="overflow-x-auto px-3 pt-3 md:px-5 md:pt-5 [scrollbar-width:none]">
           <div
             role="tablist"
@@ -263,41 +269,18 @@ export default function ProductTabs({
             })}
           </div>
         </div>
-      ) : (
-      <div
-        role="tablist"
-        aria-label="Product information"
-        className="flex gap-1 overflow-x-auto border-b border-border px-3 pt-3 md:px-5"
-      >
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            type="button"
-            id={`${base}-tab-${t.id}`}
-            aria-selected={active === t.id}
-            aria-controls={`${base}-panel-${t.id}`}
-            onClick={() => setActive(t.id)}
-            className={`whitespace-nowrap rounded-t-xl border-b-2 px-4 py-3 text-sm font-bold transition ${
-              active === t.id
-                ? "border-brand text-brand"
-                : "border-transparent text-muted-foreground hover:text-ink"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      )}
 
       <div className="p-5 md:p-8">
-        <div role="tabpanel" id={`${base}-panel-description`} aria-labelledby={`${base}-tab-description`} className={fancy ? "cm-panel-in" : undefined} hidden={active !== "description"}>
+        <div role="tabpanel" id={`${base}-panel-reviews`} aria-labelledby={`${base}-tab-reviews`} className="cm-panel-in" hidden={active !== "reviews"}>
+          {reviews}
+        </div>
+
+        <div role="tabpanel" id={`${base}-panel-description`} aria-labelledby={`${base}-tab-description`} className="cm-panel-in" hidden={active !== "description"}>
           <h2 className="mb-4 text-xl font-bold text-ink">Description</h2>
           <div className="whitespace-pre-line leading-7 text-muted-foreground">{description}</div>
         </div>
 
-        <div role="tabpanel" id={`${base}-panel-specification`} aria-labelledby={`${base}-tab-specification`} className={fancy ? "cm-panel-in" : undefined} hidden={active !== "specification"}>
+        <div role="tabpanel" id={`${base}-panel-specification`} aria-labelledby={`${base}-tab-specification`} className="cm-panel-in" hidden={active !== "specification"}>
           <h2 className="mb-4 text-xl font-bold text-ink">Specification</h2>
           {specs.length ? (
             <dl className="overflow-hidden rounded-2xl border border-border text-sm">
@@ -313,17 +296,17 @@ export default function ProductTabs({
           )}
         </div>
 
-        <div role="tabpanel" id={`${base}-panel-compatibility`} aria-labelledby={`${base}-tab-compatibility`} className={fancy ? "cm-panel-in" : undefined} hidden={active !== "compatibility"}>
+        <div role="tabpanel" id={`${base}-panel-compatibility`} aria-labelledby={`${base}-tab-compatibility`} className="cm-panel-in" hidden={active !== "compatibility"}>
           <h2 className="mb-4 text-xl font-bold text-ink">Vehicle Compatibility</h2>
           <Compatibility rows={fitments} />
         </div>
 
-        <div role="tabpanel" id={`${base}-panel-oe`} aria-labelledby={`${base}-tab-oe`} className={fancy ? "cm-panel-in" : undefined} hidden={active !== "oe"}>
+        <div role="tabpanel" id={`${base}-panel-oe`} aria-labelledby={`${base}-tab-oe`} className="cm-panel-in" hidden={active !== "oe"}>
           <h2 className="mb-4 text-xl font-bold text-ink">OE Parts Number</h2>
           <PartTable rows={oe} head="OE brand" />
         </div>
 
-        <div role="tabpanel" id={`${base}-panel-other`} aria-labelledby={`${base}-tab-other`} className={fancy ? "cm-panel-in" : undefined} hidden={active !== "other"}>
+        <div role="tabpanel" id={`${base}-panel-other`} aria-labelledby={`${base}-tab-other`} className="cm-panel-in" hidden={active !== "other"}>
           <h2 className="mb-4 text-xl font-bold text-ink">Other Part Numbers</h2>
           <PartTable rows={interchanges} head="Brand" />
         </div>
