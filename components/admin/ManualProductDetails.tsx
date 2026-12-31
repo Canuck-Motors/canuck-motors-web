@@ -46,15 +46,17 @@ export function Section({
   children,
   count,
   issue = false,
+  defaultOpen = false,
 }: {
   title: string;
   icon: LucideIcon;
   children: ReactNode;
   count?: number;
   issue?: boolean;
+  defaultOpen?: boolean;
 }) {
   return (
-    <details className="group min-w-0 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm transition open:border-brand open:shadow-md open:ring-2 open:ring-brand/15">
+    <details open={defaultOpen} className="group min-w-0 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm transition open:border-brand open:shadow-md open:ring-2 open:ring-brand/15">
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 text-sm font-bold hover:bg-zinc-50 group-open:bg-brand-tint group-open:text-brand-dark sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-zinc-100 text-zinc-600 transition group-open:bg-brand group-open:text-white">
           <Icon size={18} />

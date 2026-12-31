@@ -146,9 +146,8 @@ export default function AddProductForm({ categories, edit }: { categories: strin
       className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]"
     >
       <div className="min-w-0 space-y-5">
-        <section className={card}>
-          <h2 className="text-lg font-bold">{edit ? "Edit product basics" : "Product basics"}</h2>
-          <p className="mt-1 text-sm text-zinc-600">
+        <Section title={edit ? "Edit product basics" : "Product basics"} icon={Package} defaultOpen>
+          <p className="text-sm text-zinc-600">
             {edit ? (
               "Change anything here or in the panels below, then press Save changes."
             ) : (
@@ -248,7 +247,7 @@ export default function AddProductForm({ categories, edit }: { categories: strin
               />
             </label>
           </div>
-        </section>
+        </Section>
         <div className="min-w-0 space-y-4">
           <div className="px-1">
             <h2 className="text-lg font-bold">

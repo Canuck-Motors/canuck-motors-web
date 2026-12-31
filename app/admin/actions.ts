@@ -314,6 +314,37 @@ export async function updateProduct(
   revalidatePath("/", "layout");
 }
 
+/** Changes only the price, from the inventory list. Messages are returned, because thrown ones are hidden on the live site. */
+export async function setProductPrice(productId: number, price: number): Promise<{ ok: true; price: number } | { ok: false; error: string }> {
+  const cents = Math.round(Number(price) * 100);
+  if (!Number.isFinite(cents) || Math.abs(Number(price) * 100 - cents) > 1e-6) return { ok: false, error: "Enter a price with at most 2 decimals, like 72.99." };
+  if (cents < 1) return { ok: false, error: "The price must be more than $0." };
+  if (cents > 10_000_000) return { ok: false, error: "That price is too high. Please check it." };
+
+  try {
+    const supabase = await requireStaff();
+    // Send back the name, description and visibility as they are now, not as they were when the list was opened
+    const { data: now } = await supabase.from("products").select("product_name, description, is_active").eq("id", productId).eq("is_delete", false).maybeSingle();
+    if (!now) return { ok: false, error: "This product no longer exists. Please reload the page." };
+    const { error } = await supabase.rpc("admin_update_product", {
+      p_product_id: productId,
+      p_name: now.product_name,
+      p_description: now.description ?? "",
+      p_price: cents / 100,
+      p_is_active: now.is_active,
+    });
+    if (error) return { ok: false, error: error.message };
+    const { data: saved } = await supabase.from("products").select("price").eq("id", productId).maybeSingle();
+    if (Math.round(Number(saved?.price) * 100) !== cents) return { ok: false, error: "The price did not save. Please try again." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The price could not be saved." };
+  }
+
+  revalidatePath("/admin/inventory");
+  revalidatePath("/", "layout"); // product pages, listings and search are cached
+  return { ok: true, price: cents / 100 };
+}
+
 export async function saveProductEdit(productId: number, formData: FormData) {
   await updateProduct(productId, {
     name: String(formData.get("name") || ""),

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowUp, Download, Pencil, Search, X } from "lucide-react";
 import {
   setInventoryQuantity,
+  setProductPrice,
   setProductsVisibility,
   updateProduct,
 } from "@/app/admin/actions";
@@ -105,6 +106,20 @@ export default function InventoryManager({
         setMsg(e instanceof Error ? e.message : "Something went wrong.");
       }
     });
+
+  const savePrice = (r: InventoryRow, value: string) => {
+    const next = value.trim() === "" ? NaN : Number(value);
+    if (next === r.price) return setMsg(`${r.sku} already costs $${r.price.toFixed(2)}.`);
+    start(async () => {
+      try {
+        const res = await setProductPrice(r.id, next);
+        if (res.ok) patch(r.id, { price: res.price });
+        setMsg(res.ok ? `Price saved for ${r.sku}: $${r.price.toFixed(2)} to $${res.price.toFixed(2)}.` : `${r.sku}: ${res.error}`);
+      } catch {
+        setMsg("Something went wrong. The price was not changed.");
+      }
+    });
+  };
 
   const toggleHidden = (r: InventoryRow) => {
     const next = !r.isActive;
@@ -297,7 +312,7 @@ export default function InventoryManager({
         }`}
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1000px] text-left text-sm">
+          <table className="w-full min-w-[1120px] text-left text-sm">
             <thead className="bg-secondary">
               <tr>
                 <th className="w-10 px-4 py-4">
@@ -358,7 +373,34 @@ export default function InventoryManager({
                         </div>
                       </div>
                     </td>
-                    <td className="px-5 py-3 text-ink">${r.price.toFixed(2)}</td>
+                    <td className="px-5 py-3">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          savePrice(r, String(new FormData(e.currentTarget).get("price") ?? ""));
+                        }}
+                        className="flex items-center gap-2"
+                      >
+                        <span className="relative">
+                          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true">$</span>
+                          <input
+                            name="price"
+                            type="number"
+                            inputMode="decimal"
+                            min={0.01}
+                            step={0.01}
+                            required
+                            defaultValue={r.price.toFixed(2)}
+                            key={r.price}
+                            aria-label={`Price for ${r.sku}`}
+                            className="w-28 rounded-lg border py-1.5 pl-6 pr-2"
+                          />
+                        </span>
+                        <button disabled={pending} className="rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand disabled:opacity-60">
+                          Save
+                        </button>
+                      </form>
+                    </td>
                     <td className="px-5 py-3">
                       <form
                         action={(fd) =>

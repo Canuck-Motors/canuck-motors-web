@@ -4,6 +4,7 @@ import { useState, useEffect, type ReactNode } from "react";
 import { PackagePlus, FileSpreadsheet, History } from "lucide-react";
 import AddProductForm from "./AddProductForm";
 import ProductImport from "./ProductImport";
+import { Section } from "./ManualProductDetails";
 
 const views = [
   { id: "product", label: "Add a product", short: "Add product", icon: PackagePlus },
@@ -53,12 +54,15 @@ export default function InventoryWorkspace({
         ))}
       </nav>
       <p className="-mt-3 mb-5 text-sm text-zinc-600">
-        {view === "product" && "Fill in the 4 required fields (name, part number, category, price), then save. Everything else is optional."}
-        {view === "file" && "Update the stock of many parts at once: upload an Excel or CSV file with two columns, SKU and Quantity."}
+        {view === "product" && "Add one part with the form, or open the first panel to add many parts with a file."}
+        {view === "file" && "Update the stock of many parts at once with an Excel or CSV file."}
         {view === "history" && "See your earlier file uploads and what each one changed."}
       </p>
       {/* Keep both forms mounted so a tab switch preserves input and file selections. */}
-      <div hidden={view !== "product"}>
+      <div hidden={view !== "product"} className="space-y-5">
+        <Section title="Add many products with a file" icon={FileSpreadsheet}>
+          <ProductImport newParts />
+        </Section>
         <AddProductForm categories={categories} />
       </div>
       <div hidden={view !== "file"}>

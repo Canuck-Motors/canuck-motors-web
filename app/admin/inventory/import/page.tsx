@@ -102,7 +102,7 @@ export default async function InventoryImportPage({ searchParams }: PageProps) {
         </Link>
         <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">Add products &amp; update stock</h1>
         <p className="mb-4 mt-1 text-sm text-zinc-600">
-          Add one new part, or update the stock of many parts at once with an Excel file.
+          Add new parts one by one or with an Excel file, and update the stock of many parts at once.
         </p>
         <InventoryWorkspace categories={(cats ?? []).map((c) => c.category_name)} job={job}>
           {job && !importJob && <p role="alert">This stock update could not be found.</p>}
