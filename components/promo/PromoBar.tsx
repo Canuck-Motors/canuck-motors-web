@@ -29,7 +29,7 @@ export default function PromoBar({ promo }: { promo: Promo }) {
           <span
             key={`${side}${i}`}
             className={`cm-motif absolute ${wide ? "hidden xl:block" : "hidden md:block"}`}
-            style={{ [side]: `${edge}%`, top, width: size, height: size, animationDelay: `${-i * 0.7}s`, rotate: `${side === "left" ? tilt : -tilt}deg`, opacity: i % 2 && motif !== "ornament" ? 0.45 : 0.9 }}
+            style={{ [side]: `${edge}%`, top: `${top / 16}rem`, width: `${size / 16}rem`, height: `${size / 16}rem`, animationDelay: `${-i * 0.7}s`, rotate: `${side === "left" ? tilt : -tilt}deg`, opacity: i % 2 && motif !== "ornament" ? 0.45 : 0.9 }}
             aria-hidden="true"
           >
             <PromoMotif motif={i % 3 === 1 && motif !== "ornament" ? "star" : motif} variant={i} a={t.ink} b={t.board} />

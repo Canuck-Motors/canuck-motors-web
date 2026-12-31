@@ -589,6 +589,12 @@ input[type="search"]::-webkit-search-decoration {
 html.i18n-pending body {
   opacity: 0;
 }
+/* Large screens (1920 and up: 2560 x 1440, ultrawide, 4K): the whole site grows with the window instead of
+   sitting small in the middle. Width and height both count, so an ultrawide does not get oversized.
+   Laptops, tablets and phones keep the normal size. Fixed px sizes follow through postcss-px-to-rem.cjs. */
+@media screen and (min-width: 1700px) {
+  html { font-size: clamp(100%, min(0.9vw, 1.75vh), 200%); }
+}
 html {
   /* clip, not hidden: hidden turns <html> into a scroll container, which makes position:sticky
      (the pinned 3D scroll sections) jitter on iPhone Safari */

@@ -43,7 +43,7 @@ export function ChatScene({ event }: { event: ChatEvent }) {
       <span className="absolute -right-24 -top-24 h-72 w-72 rounded-full blur-3xl" style={{ opacity: black ? 0.14 : 0.3, background: xmas && dark ? "#2f9a5f" : t.neon }} />
       <span className="absolute -bottom-24 -left-24 h-72 w-72 rounded-full blur-3xl" style={{ opacity: black ? 0.08 : 0.2, background: xmas && dark ? "#2f9a5f" : t.accent }} />
       {SPOTS.map(([x, y, size, tilt], i) => (
-        <span key={x} className="cm-motif absolute" style={{ left: `${x}%`, top: `${y}%`, width: size, rotate: `${tilt}deg`, opacity: xmas ? 0.75 : 0.22, animationDelay: `${-i * 0.7}s` }}>
+        <span key={x} className="cm-motif absolute" style={{ left: `${x}%`, top: `${y}%`, width: `${size / 16}rem`, rotate: `${tilt}deg`, opacity: xmas ? 0.75 : 0.22, animationDelay: `${-i * 0.7}s` }}>
           <PromoMotif motif={motif} variant={[0, 1, 5, 2, 4][i]} a={t.accent} b={t.bg} />
         </span>
       ))}

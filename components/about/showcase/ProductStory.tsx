@@ -1,5 +1,6 @@
 "use client";
 
+import { remScale } from "@/lib/rem";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
@@ -80,7 +81,7 @@ export function ProductStory({ product }: { product: ProductDef }) {
       top = header?.offsetHeight ?? 72;
       offset = pad ? (legendRef.current?.offsetHeight ?? 0) / 2 : 0;
       fit = Math.min(
-        product.fit?.max ?? 1,
+        (product.fit?.max ?? 1) * remScale(), // larger stage on large screens
         stage.clientWidth / ((product.fit?.w ?? W) + 60),
         Math.max(1, stage.clientHeight - 2 * offset) / ((product.fit?.h ?? H) + 60),
       );

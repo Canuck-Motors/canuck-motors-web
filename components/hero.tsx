@@ -775,7 +775,7 @@ export function Hero({ offer = null }: { offer?: Promo | null }) {
                 spellCheck={false}
                 placeholder="Or enter your 17-character VIN"
                 aria-label="Vehicle identification number (VIN)"
-                className={`${field} font-mono tracking-wider`}
+                className={`${field} font-mono tracking-wider placeholder:font-sans placeholder:tracking-normal`}
               />
             </div>
             <button

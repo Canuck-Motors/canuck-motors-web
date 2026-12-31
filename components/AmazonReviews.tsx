@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Quote, Star, X } from "lucide-react";
+import { remScale } from "@/lib/rem";
 import { reviewUrl, visibleReviews, type AmazonReview } from "@/lib/amazon-reviews";
 
 function Stars({ rating }: { rating: number }) {
@@ -52,8 +53,7 @@ export function AmazonReviews({ falling }: { falling?: ReactNode }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const pausedUntil = useRef(0);
   const [loopCopy, setLoopCopy] = useState(false); // second copy only after load, so crawlers see each review once
-  const GAP = 20;
-  const PAD = 20; // track side padding
+  const gap = () => 20 * remScale(); // gap-5, and the same as the px-5 at both ends of the track
   const SPEED = 28; // pixels per second, right to left
 
   useEffect(() => setLoopCopy(true), []);
@@ -66,7 +66,7 @@ export function AmazonReviews({ falling }: { falling?: ReactNode }) {
     let lastSet = pos;
     let last = performance.now();
     let raf = 0;
-    const period = () => (el.scrollWidth - 2 * PAD + GAP) / 2;
+    const period = () => (el.scrollWidth - gap()) / 2;
 
     const pause = (ms: number) => {
       pausedUntil.current = Math.max(pausedUntil.current, performance.now() + ms);
@@ -119,8 +119,8 @@ export function AmazonReviews({ falling }: { falling?: ReactNode }) {
     const el = trackRef.current;
     if (!el) return;
     pausedUntil.current = performance.now() + 4000;
-    const page = el.clientWidth + GAP;
-    const p = (el.scrollWidth - 2 * PAD + GAP) / 2;
+    const page = el.clientWidth + gap();
+    const p = (el.scrollWidth - gap()) / 2;
     // loop: stepping back from the start jumps to the same spot in the second copy first
     if (dir === -1 && el.scrollLeft < page && loopCopy) el.scrollLeft += p;
     el.scrollBy({ left: dir * page, behavior: "smooth" });

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useTimeLeft } from "@/components/promo/Countdown";
 import type { FallKey } from "@/lib/promo";
+import { remScale } from "@/lib/rem";
 
 type Piece = { x: number; y: number; size: number; speed: number; sway: number; phase: number; turn: number; sprite: number; alpha: number };
 
@@ -62,6 +63,7 @@ export default function FallingScene({ kind, endsAt, fromMenu = true, more = fal
     if (!canvas || !host || !ctx || over || kind === "none" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const stamps = sprites(kind);
+    const scale = remScale();
     let width = 0;
     let height = 0;
     let pieces: Piece[] = [];
@@ -76,9 +78,9 @@ export default function FallingScene({ kind, endsAt, fromMenu = true, more = fal
       return {
         x: Math.random() * width,
         y: anywhere ? Math.random() * height : -20,
-        size: base + depth * base,
-        speed: 22 + depth * 38,
-        sway: 8 + Math.random() * 18,
+        size: (base + depth * base) * scale,
+        speed: (22 + depth * 38) * scale,
+        sway: (8 + Math.random() * 18) * scale,
         phase: Math.random() * 6.3,
         turn: (Math.random() - 0.5) * 1.2,
         sprite,
@@ -97,13 +99,13 @@ export default function FallingScene({ kind, endsAt, fromMenu = true, more = fal
       if (nextWidth === width && nextHeight === height) return;
       width = nextWidth;
       height = nextHeight;
-      const scale = Math.min(devicePixelRatio || 1, 2);
-      canvas.width = width * scale;
-      canvas.height = height * scale;
+      const ratio = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
       canvas.style.top = `${top}px`;
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       const count = kind === "snow" ? Math.min(32, Math.max(14, Math.round(width / 48))) : more ? (width < 640 ? 13 : 18) : Math.min(16, Math.max(9, Math.round(width / 110)));
       pieces = Array.from({ length: count }, () => piece(true));
     };

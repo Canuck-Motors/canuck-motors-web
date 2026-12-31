@@ -39,21 +39,21 @@ export default function PromoBanner({ content, link, endsAt, preview = false }: 
         )}
         {content.pattern === "orbs" && xmas &&
           [[1, 78, 40], [26, 74, 44], [38, 66, 30], [54, 62, 48], [60, 14, 40], [66, 74, 60], [90, 14, 46], [94, 60, 62]].map(([x, y, size], i) => (
-            <span key={x} className="absolute rounded-full blur-[3px]" style={{ [content.flip ? "right" : "left"]: `${x}%`, top: `${y}%`, width: size, height: size, opacity: 0.28, background: ["#f3c14b", "#d3222b", "#2f9a5f"][i % 3] }} />
+            <span key={x} className="absolute rounded-full blur-[3px]" style={{ [content.flip ? "right" : "left"]: `${x}%`, top: `${y}%`, width: `${size / 16}rem`, height: `${size / 16}rem`, opacity: 0.28, background: ["#f3c14b", "#d3222b", "#2f9a5f"][i % 3] }} />
           ))}
         {content.pattern === "orbs" && !xmas &&
           [[8, 55, 260], [38, -20, 200], [62, 45, 320], [88, -10, 240]].map(([x, y, size], i) => (
-            <span key={x} className="cm-smoke absolute rounded-full blur-3xl" style={{ left: `${x}%`, top: `${y}%`, width: size, height: size, opacity: 0.35, background: i % 2 ? t.neon : t.bits[0], animationDelay: `${-i * 1.7}s`, scale: "0.8" }} />
+            <span key={x} className="cm-smoke absolute rounded-full blur-3xl" style={{ left: `${x}%`, top: `${y}%`, width: `${size / 16}rem`, height: `${size / 16}rem`, opacity: 0.35, background: i % 2 ? t.neon : t.bits[0], animationDelay: `${-i * 1.7}s`, scale: "0.8" }} />
           ))}
         {content.pattern === "event" && xmas &&
           [[1.5, 76, 46, -14], [44, 14, 44, 12], [54, 70, 50, -10], [60, 16, 38, 14], [94, 14, 46, 10], [93, 72, 54, -8]].map(([x, y, size, tilt], i) => (
-            <span key={x} className={`cm-motif absolute ${i ? "hidden md:block" : "md:hidden"}`} style={{ [content.flip ? "right" : "left"]: `${x}%`, top: `${y}%`, width: size, rotate: `${tilt}deg`, animationDelay: `${-i * 0.6}s` }}>
+            <span key={x} className={`cm-motif absolute ${i ? "hidden md:block" : "md:hidden"}`} style={{ [content.flip ? "right" : "left"]: `${x}%`, top: `${y}%`, width: `${size / 16}rem`, rotate: `${tilt}deg`, animationDelay: `${-i * 0.6}s` }}>
               <PromoMotif motif={motif} variant={i + 1} a={t.accent} b={t.bg} />
             </span>
           ))}
         {content.pattern === "event" && !xmas &&
           [[3, 62, 74, -14], [17, 6, 46, 12], [33, 74, 54, 8], [47, 10, 40, -10], [58, 66, 66, 14], [71, 4, 58, -8], [84, 60, 80, 10], [93, 12, 50, -12]].map(([x, y, size, tilt], i) => (
-            <span key={x} className="cm-motif absolute opacity-[0.16]" style={{ left: `${x}%`, top: `${y}%`, width: size, rotate: `${tilt}deg`, animationDelay: `${-i * 0.6}s` }}>
+            <span key={x} className="cm-motif absolute opacity-[0.16]" style={{ left: `${x}%`, top: `${y}%`, width: `${size / 16}rem`, rotate: `${tilt}deg`, animationDelay: `${-i * 0.6}s` }}>
               <PromoMotif motif={motif} a={t.accent} b={t.bg} />
             </span>
           ))}
