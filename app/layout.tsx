@@ -5,6 +5,7 @@ import Header from "@/components/Header";
 import Navbar from "@/components/Navbar";
 import FallingScene from "@/components/promo/FallingScene";
 import PromoBar from "@/components/promo/PromoBar";
+import PromoSync from "@/components/promo/PromoSync";
 import { getActivePromo } from "@/lib/promo-store";
 import MiniCart from "@/components/MiniCart";
 import Footer from "@/components/Footer";
@@ -88,7 +89,13 @@ async function SiteFooter() {
 
 // Axel wears the running event's colours
 async function AxelChat() {
-  return <ChatLauncher promo={await getActivePromo()} />;
+  const promo = await getActivePromo();
+  return (
+    <>
+      <PromoSync shown={promo ? `${promo.id} ${promo.updated_at}` : ""} />
+      <ChatLauncher promo={promo} />
+    </>
+  );
 }
 
 export default function RootLayout({

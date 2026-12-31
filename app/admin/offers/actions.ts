@@ -21,7 +21,7 @@ const dbError = (message: string) =>
 
 function refresh() {
   updateTag("promo");
-  revalidatePath("/admin/offers");
+  revalidatePath("/", "layout"); // the offer bar, footer and chat are part of every page
 }
 
 export async function generateOffers(prompt: string, shown: { headline: string; theme: string }[]): Promise<Result<PromoContent[]>> {

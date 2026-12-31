@@ -9,7 +9,7 @@ export async function getActivePromo(): Promise<Promo | null> {
   cacheTag("promo");
   const { data, error } = await createPublicClient()
     .from("promotions")
-    .select("id, content, link, show_sign, show_home, starts_at, ends_at")
+    .select("id, content, link, show_sign, show_home, starts_at, ends_at, updated_at")
     .order("starts_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(1)

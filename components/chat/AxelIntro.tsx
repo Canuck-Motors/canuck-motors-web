@@ -15,7 +15,7 @@ import type { Holiday } from "./holidayScene";
 const SMALL = "w-[min(60vw,15rem,44dvh)]";
 const STAGE = {
   axel: { width: 392, height: 392, shape: "aspect-square", size: SMALL, bubble: 0.275 },
-  halloween: { width: 784, height: 960, shape: "aspect-[392/480]", size: SMALL, bubble: 0.275 },
+  halloween: { width: 784, height: 960, shape: "aspect-[392/480]", size: SMALL, bubble: 0.225 },
   christmas: { width: 1280, height: 1060, shape: "aspect-[640/530]", size: "w-[min(88vw,25rem,66dvh)]", bubble: 0.212 },
   easter: { width: 860, height: 976, shape: "aspect-[430/488]", size: "w-[min(66vw,16.8rem,50dvh)]", bubble: 0.225 },
 } as const;
@@ -52,6 +52,7 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
   const player = useRef<HTMLVideoElement>(null);
   const [holiday, setHoliday] = useState<Holiday | null>(null);
   const [show, setShow] = useState(false);
+  const [detail, setDetail] = useState(1); // phones draw the holiday scenes with fewer pixels, to save memory
   const [ready, setReady] = useState(false);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -90,6 +91,7 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
       window.clearTimeout(deadline);
       if (active && !reduced.matches) {
         setHoliday(kind);
+        setDetail(kind && window.innerWidth < 640 ? 0.75 : 1);
         setShow(true);
       }
     }, 650);
@@ -211,10 +213,10 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
         )}
         <canvas
           ref={surface}
-          width={stage.width}
-          height={stage.height}
+          width={stage.width * detail}
+          height={stage.height * detail}
           aria-hidden="true"
-          className={`block w-full drop-shadow-lg ${stage.shape}`}
+          className={`block w-full ${holiday ? "" : "drop-shadow-lg"} ${stage.shape}`}
         />
       </button>
     </div>

@@ -185,9 +185,9 @@ export function santa(c: Paint, image: HTMLImageElement, t: number) {
 
   // A wave runs through the reins, so the reindeer bound while the sleigh stays steady
   w.clearRect(0, 0, 1250, 740);
-  for (let x = 40; x < 1246; x += 3) {
+  for (let x = 40; x < 1246; x += 6) {
     const loose = ease((x - 590) / 260);
-    w.drawImage(stage, x, 0, 3, 740, x, gallop * (15 * Math.sin(step - x * 0.0052) * loose + 3 * Math.sin(step * 0.5) * (1 - loose)), 3, 740);
+    w.drawImage(stage, x, 0, 6, 740, x, gallop * (15 * Math.sin(step - x * 0.0052) * loose + 3 * Math.sin(step * 0.5) * (1 - loose)), 6, 740);
   }
 
   // 2. Glitter shaken off the runners and hooves, left behind in the air
@@ -213,6 +213,7 @@ export function santa(c: Paint, image: HTMLImageElement, t: number) {
   c.restore();
 
   presents(c, t);
+  if (t >= 5) { stage.width = wave.width = 0; stage = wave = undefined; } // finished: give the memory back
 
   // 4. Light snow in front
   c.fillStyle = "#fff";

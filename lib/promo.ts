@@ -124,6 +124,7 @@ export type Promo = {
   show_home: boolean;
   starts_at: string;
   ends_at: string;
+  updated_at?: string;
 };
 export type AdminPromo = Promo & { status: "draft" | "live"; discount_percent?: number | null };
 
