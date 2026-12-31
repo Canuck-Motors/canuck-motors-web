@@ -57,7 +57,7 @@ export const LAYOUT_KEYS = Object.keys(LAYOUTS) as LayoutKey[];
 export const PATTERN_KEYS = Object.keys(PATTERNS) as PatternKey[];
 
 // What falls over the top of the home page, and the little drawing used for each event
-export const FALLS = { none: "Nothing", snow: "Snow", leaves: "Maple leaves", hearts: "Hearts", sparkles: "Gold sparkles", bats: "Bats" } as const;
+export const FALLS = { none: "Nothing", snow: "Snow", leaves: "Maple leaves", hearts: "Hearts", sparkles: "Gold sparkles", bats: "Bats and pumpkins", eggs: "Easter eggs" } as const;
 export type FallKey = keyof typeof FALLS;
 export const FALL_KEYS = Object.keys(FALLS) as FallKey[];
 export type MotifKey = "gift" | "star" | "flake" | "ornament" | "leaf" | "diya" | "pumpkin" | "heart" | "flower" | "clover" | "sun" | "tag";
@@ -79,7 +79,8 @@ const EVENTS: [RegExp, FallKey, MotifKey, ThemeKey[]][] = [
   [/valentine/i, "hearts", "heart", ["valentine", "rose", "crimson", "canada", "maple"]],
   [/mother|father/i, "hearts", "heart", ["valentine", "rose", "violet", "teal", "champagne"]],
   [/patrick/i, "none", "clover", ["shamrock", "forest", "spring", "slime", "midnight"]],
-  [/easter|spring/i, "none", "flower", ["spring", "violet", "rose", "teal", "sunrise"]],
+  [/easter/i, "eggs", "flower", ["spring", "violet", "rose", "teal", "sunrise"]],
+  [/spring/i, "none", "flower", ["spring", "violet", "rose", "teal", "sunrise"]],
   [/summer|victoria day|labou?r day|long weekend/i, "none", "tag", ["summer", "sunrise", "teal", "marigold", "winter"]],
 ];
 
@@ -126,6 +127,17 @@ export type Promo = {
 };
 export type AdminPromo = Promo & { status: "draft" | "live"; discount_percent?: number | null };
 
+type Dates = { starts_at: string; ends_at: string };
+
+/** Only one offer can be live at a time. One starting now replaces the running one; any other overlap is refused. */
+export function liveClash<T extends Dates>(next: Dates, others: T[], now: number): { replace: T[]; blocked: T | null } {
+  const at = (v: string) => new Date(v).getTime();
+  const clash = others.filter((o) => at(o.starts_at) < at(next.ends_at) && at(o.ends_at) > at(next.starts_at) && at(o.ends_at) > now);
+  const running = (o: Dates) => at(o.starts_at) <= now;
+  const replace = running(next) ? clash.filter(running) : [];
+  return { replace, blocked: clash.find((o) => !replace.includes(o)) ?? null };
+}
+
 // Checks untrusted text (from the AI or the form). Returns null when something needed is missing.
 export function parseContent(raw: unknown): PromoContent | null {
   const input = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -140,7 +152,9 @@ export function parseContent(raw: unknown): PromoContent | null {
   // Offers saved before layouts existed keep the hanging sign
   const layout = LAYOUT_KEYS.find((k) => k === input.layout) ?? "sign";
   const pattern = PATTERN_KEYS.find((k) => k === input.pattern) ?? "confetti";
-  const fall = FALL_KEYS.find((k) => k === input.fall) ?? eventLook(out).fall;
+  const usual = eventLook(out).fall;
+  // Easter offers saved before the eggs existed say "none": they get the eggs too
+  const fall = FALL_KEYS.find((k) => k === input.fall && !(k === "none" && usual === "eggs")) ?? usual;
   return { ...out, theme, layout, pattern, fall, flip: input.flip === true };
 }
 

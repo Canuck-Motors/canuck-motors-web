@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { THEMES, dressOptions, eventLook, shortTime, bannerPercents, discountedCents, inventedNumbers, tidyBanner, parseContent, safeLink } from "../lib/promo.ts";
+import { liveClash, THEMES, dressOptions, eventLook, shortTime, bannerPercents, discountedCents, inventedNumbers, tidyBanner, parseContent, safeLink } from "../lib/promo.ts";
 
 const base = { badge: "Boxing Day", headline: "20% off brake pads", subline: "", cta: "Shop now", sign_top: "Boxing Day", sign_big: "20% off", theme: "boxing" };
 
@@ -82,11 +82,31 @@ test("the event decides the drawing and what falls", () => {
   const look = (sign_top) => eventLook({ sign_top });
   assert.equal(look("New Year sale").motif, "star");
   assert.equal(look("Boxing Day").fall, "snow");
+  assert.equal(look("Easter sale").fall, "eggs");
+  assert.equal(look("Spring sale").fall, "none");
   assert.deepEqual(look("Christmas sale").themes, ["holly", "santa", "evergreen", "candycane", "noel", "wrapping"]);
   assert.equal(look("Diwali").motif, "diya");
   assert.deepEqual(look("Clearance"), { fall: "none", motif: "tag", themes: [] });
   assert.equal(eventLook({ sign_top: "Boxing Day", headline: "Start the new year ready" }).motif, "gift");
   assert.equal(parseContent({ ...base, fall: "none" }).fall, "none");
+  assert.equal(parseContent({ ...base, sign_top: "Easter", fall: "none" }).fall, "eggs");
   assert.equal(shortTime(((2 * 24 + 23) * 60 + 51) * 60000), "2d 23h 51m");
   assert.equal(shortTime(65000), "1m 5s");
+});
+
+test("only one offer can be live at a time", () => {
+  const now = Date.UTC(2026, 11, 30);
+  const day = (n) => new Date(now + n * 86400000).toISOString();
+  const offer = (id, from, to) => ({ id, starts_at: day(from), ends_at: day(to) });
+  const running = offer(1, -2, 5);
+  const upcoming = offer(2, 6, 9);
+  // starting now replaces the running one and leaves the later one alone
+  let r = liveClash(offer(3, -0.1, 4), [running, upcoming], now);
+  assert.deepEqual([r.replace.map((o) => o.id), r.blocked], [[1], null]);
+  // running into a scheduled one is refused
+  assert.equal(liveClash(offer(3, -0.1, 7), [running, upcoming], now).blocked.id, 2);
+  // scheduling over the running one is refused, after it is fine
+  assert.equal(liveClash(offer(3, 2, 5), [running], now).blocked.id, 1);
+  r = liveClash(offer(3, 5, 6), [running, upcoming], now);
+  assert.deepEqual([r.replace, r.blocked], [[], null]);
 });

@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generatePromos } from "@/lib/promo-ai";
-import { bannerPercents, parseContent, safeLink, THEME_KEYS, type ThemeKey, type PromoContent } from "@/lib/promo";
+import { bannerPercents, liveClash, offerName, parseContent, safeLink, THEME_KEYS, type ThemeKey, type PromoContent } from "@/lib/promo";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -52,10 +52,10 @@ export type OfferInput = {
   discount_percent: number | null;
   starts_at: string;
   ends_at: string;
-  status: "draft" | "live";
 };
 
-export async function saveOffer(input: OfferInput): Promise<Result<number>> {
+/** Puts an offer live. Only one runs at a time, so the one running now is stopped. Returns the names of the stopped offers. */
+export async function saveOffer(input: OfferInput): Promise<Result<string[]>> {
   if (!(await isAdmin())) return denied;
   const content = parseContent(input.content);
   if (!content) return { ok: false, error: "Fill in the headline, button and big sign text, and keep every text within its limit." };
@@ -66,14 +66,14 @@ export async function saveOffer(input: OfferInput): Promise<Result<number>> {
     return { ok: false, error: "The checkout discount must be a whole number from 1 to 90, or empty." };
   }
   const promised = bannerPercents(content);
-  if (input.status === "live" && promised.some((p) => p !== discount)) {
+  if (promised.some((p) => p !== discount)) {
     return { ok: false, error: `The banner says ${promised.map((p) => `${p}%`).join(" and ")} but the checkout discount is ${discount ? `${discount}%` : "empty"}. Make them match.` };
   }
   const starts = new Date(input.starts_at);
   const ends = new Date(input.ends_at);
   if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) return { ok: false, error: "Choose a start and end time." };
   if (ends <= starts) return { ok: false, error: "The end must be after the start." };
-  if (input.status === "live" && ends.getTime() <= Date.now()) return { ok: false, error: "That end time has already passed." };
+  if (ends.getTime() <= Date.now()) return { ok: false, error: "That end time has already passed." };
 
   const row = {
     content,
@@ -83,15 +83,29 @@ export async function saveOffer(input: OfferInput): Promise<Result<number>> {
     discount_percent: discount,
     starts_at: starts.toISOString(),
     ends_at: ends.toISOString(),
-    status: input.status === "live" ? "live" : "draft",
+    status: "live",
     updated_at: new Date().toISOString(),
   };
-  const table = createAdminClient().from("promotions");
+  const db = createAdminClient();
+  const now = new Date();
+  const { data: live, error: liveError } = await db.from("promotions").select("id, content, starts_at, ends_at").eq("status", "live").gt("ends_at", now.toISOString());
+  if (liveError) return { ok: false, error: dbError(liveError.message) };
+  const { replace, blocked } = liveClash(row, (live ?? []).filter((o) => Number(o.id) !== input.id), now.getTime());
+  if (blocked) return { ok: false, error: `${offerName(blocked.content)} is already set for some of those dates, and only one offer can be live at a time. Change the dates, or stop ${offerName(blocked.content)} first.` };
+
+  const table = db.from("promotions");
   const { data, error } = await (input.id ? table.update(row).eq("id", input.id) : table.insert(row)).select("id").maybeSingle();
   if (error) return { ok: false, error: dbError(error.message) };
   if (!data) return { ok: false, error: "That offer no longer exists." };
+  if (replace.length) {
+    const { error: stopError } = await db.from("promotions").update({ status: "draft", updated_at: now.toISOString() }).in("id", replace.map((o) => o.id));
+    if (stopError) {
+      refresh();
+      return { ok: false, error: "The offer is live, but the old one could not be stopped. Press Stop on the old one." };
+    }
+  }
   refresh();
-  return { ok: true, data: Number(data.id) };
+  return { ok: true, data: replace.map((o) => offerName(o.content)) };
 }
 
 export async function stopOffer(id: number): Promise<Result<null>> {
@@ -102,7 +116,7 @@ export async function stopOffer(id: number): Promise<Result<null>> {
   return { ok: true, data: null };
 }
 
-// Only drafts can be deleted, so a running offer can't disappear by accident
+// "draft" in the database means stopped. Only stopped offers can be deleted, so a running offer can't disappear by accident
 export async function deleteOffer(id: number): Promise<Result<null>> {
   if (!(await isAdmin())) return denied;
   const { error } = await createAdminClient().from("promotions").delete().eq("id", id).eq("status", "draft");

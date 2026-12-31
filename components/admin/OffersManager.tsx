@@ -39,6 +39,7 @@ export default function OffersManager({ offers }: { offers: AdminPromo[] }) {
   const [generating, startGenerate] = useTransition();
   const [saving, startSave] = useTransition();
   const editor = useRef<HTMLDivElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     setNow(Date.now());
@@ -67,23 +68,24 @@ export default function OffersManager({ offers }: { offers: AdminPromo[] }) {
       }
     });
 
-  const run = (work: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string, after?: () => void) =>
+  const run = <T,>(work: () => Promise<{ ok: true; data: T } | { ok: false; error: string }>, done: string | ((data: T) => string), after?: () => void) =>
     startSave(async () => {
       try {
         const res = await work();
-        setMsg(res.ok ? { ok: true, text: done } : { ok: false, text: res.error });
+        setMsg(res.ok ? { ok: true, text: typeof done === "string" ? done : done(res.data) } : { ok: false, text: res.error });
         if (res.ok) after?.();
       } catch {
         setMsg({ ok: false, text: "Something went wrong. Please try again." });
       }
+      requestAnimationFrame(() => status.current?.scrollIntoView({ block: "center" }));
     });
 
-  const save = (status: "draft" | "live") => {
-    if (!form) return;
-    const { starts, ends, discount, ...rest } = form;
+  const putLive = (f: Form) => {
+    const { starts, ends, discount, ...rest } = f;
+    const later = new Date(starts).getTime() > Date.now();
     run(
-      () => saveOffer({ ...rest, discount_percent: discount.trim() ? Number(discount) : null, starts_at: toIso(starts), ends_at: toIso(ends), status }),
-      status === "live" ? "Published. It shows during the times you chose, within about a minute." : "Saved as a draft.",
+      () => saveOffer({ ...rest, discount_percent: discount.trim() ? Number(discount) : null, starts_at: toIso(starts), ends_at: toIso(ends) }),
+      (stopped) => `${later ? "Scheduled. It goes live by itself at the start time." : "It is live now."}${stopped.length ? ` ${stopped.join(" and ")} was stopped, because only one offer can be live at a time.` : ""}`,
       () => {
         setForm(null);
         setOptions([]);
@@ -100,9 +102,18 @@ export default function OffersManager({ offers }: { offers: AdminPromo[] }) {
 
   const setText = (patch: Partial<PromoContent>) => setForm((f) => f && { ...f, content: { ...f.content, ...patch } });
 
+  const toForm = (o: AdminPromo): Form => ({ id: o.id, content: parseContent(o.content) ?? o.content, link: o.link, show_sign: o.show_sign, show_home: o.show_home, discount: o.discount_percent ? String(o.discount_percent) : suggested(o.content), starts: toLocal(new Date(o.starts_at)), ends: toLocal(new Date(o.ends_at)) });
+
+  // A stopped offer whose end date has passed needs new dates first
+  const bringBack = (o: AdminPromo) => {
+    if (new Date(o.ends_at).getTime() > Date.now()) return putLive(toForm(o));
+    openEditor({ ...toForm(o), starts: toLocal(new Date()), ends: toLocal(new Date(Date.now() + 3 * 86400000)) });
+    setMsg({ ok: false, text: "This offer has ended. Check the new dates below, then press Put live." });
+  };
+
   const state = (o: AdminPromo) => {
-    if (o.status === "draft") return "Draft";
-    if (now === null) return "Published";
+    if (o.status === "draft") return "Stopped";
+    if (now === null) return "Live";
     if (new Date(o.ends_at).getTime() <= now) return "Ended";
     return new Date(o.starts_at).getTime() > now ? "Scheduled" : "Live";
   };
@@ -130,7 +141,7 @@ export default function OffersManager({ offers }: { offers: AdminPromo[] }) {
       </section>
 
       {msg && (
-        <p role="status" className={`rounded-2xl px-4 py-3 text-sm font-semibold ${msg.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}>{msg.text}</p>
+        <p ref={status} role="status" className={`rounded-2xl px-4 py-3 text-sm font-semibold ${msg.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}>{msg.text}</p>
       )}
 
       {!form && options.length > 0 && (
@@ -214,8 +225,7 @@ export default function OffersManager({ offers }: { offers: AdminPromo[] }) {
             </label>
           </div>
           <div className="flex flex-wrap gap-3">
-            <button type="button" disabled={saving} onClick={() => save("live")} className="cm-button-primary disabled:opacity-60">{saving ? "Saving..." : "Publish"}</button>
-            <button type="button" disabled={saving} onClick={() => save("draft")} className="rounded-full border border-black/10 px-5 py-3 text-sm font-bold hover:border-brand hover:text-brand">Save as draft</button>
+            <button type="button" disabled={saving} onClick={() => putLive(form)} className="cm-button-primary disabled:opacity-60">{saving ? "Saving..." : "Put live"}</button>
             <button type="button" disabled={saving} onClick={() => setForm(null)} className="px-3 text-sm font-semibold text-muted-foreground hover:text-ink">Cancel</button>
           </div>
         </div>
@@ -245,13 +255,16 @@ export default function OffersManager({ offers }: { offers: AdminPromo[] }) {
                     </p>
                   </div>
                   <span className={`rounded-full px-3 py-1 text-xs font-bold ${s === "Live" ? "bg-green-50 text-green-800" : s === "Scheduled" ? "bg-amber-50 text-amber-800" : "bg-secondary text-ink/60"}`}>{s}</span>
-                  <button type="button" disabled={saving} className="text-sm font-bold text-brand hover:underline" onClick={() => openEditor({ id: o.id, content: parseContent(o.content) ?? o.content, link: o.link, show_sign: o.show_sign, show_home: o.show_home, discount: o.discount_percent ? String(o.discount_percent) : suggested(o.content), starts: toLocal(new Date(o.starts_at)), ends: toLocal(new Date(o.ends_at)) })}>
+                  <button type="button" disabled={saving} className="text-sm font-bold text-brand hover:underline" onClick={() => openEditor(toForm(o))}>
                     Edit
                   </button>
                   {o.status === "live" ? (
-                    <button type="button" disabled={saving} className="text-sm font-bold hover:text-brand" onClick={() => run(() => stopOffer(o.id), "Stopped. It is a draft now.")}>Stop</button>
+                    <button type="button" disabled={saving} className="text-sm font-bold hover:text-brand" onClick={() => run(() => stopOffer(o.id), "Stopped. Press Put live to bring it back.")}>Stop</button>
                   ) : (
+                    <>
+                    <button type="button" disabled={saving} className="text-sm font-bold text-green-700 hover:underline" onClick={() => bringBack(o)}>Put live</button>
                     <button type="button" disabled={saving} className="text-sm font-bold hover:text-brand" onClick={() => run(() => deleteOffer(o.id), "Deleted.", () => setForm((f) => (f?.id === o.id ? null : f)))}>Delete</button>
+                    </>
                   )}
                 </li>
               );

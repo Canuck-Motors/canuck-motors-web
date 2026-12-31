@@ -1,5 +1,6 @@
 // The final frame has a transparent gap between the greeting and the antennae.
-export function drawGenie(still: HTMLCanvasElement, gear: HTMLElement, done: () => void) {
+// `bubble` is how much of the height the greeting takes.
+export function drawGenie(still: HTMLCanvasElement, gear: HTMLElement, done: () => void, bubble = 0.275) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return done();
@@ -25,7 +26,7 @@ export function drawGenie(still: HTMLCanvasElement, gear: HTMLElement, done: () 
   document.body.append(canvas);
   still.style.visibility = "hidden";
 
-  const split = Math.round(still.height * 0.275);
+  const split = Math.round(still.height * bubble);
   const ease = (v: number) => {
     const x = Math.max(0, Math.min(1, v));
     return x * x * (3 - 2 * x);

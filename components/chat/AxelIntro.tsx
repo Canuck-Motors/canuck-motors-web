@@ -11,6 +11,15 @@ import { shouldPlay, markPlayed } from "./introSession";
 
 import type { Holiday } from "./holidayScene";
 
+// Each scene's canvas, its size on the page, and how much of its height the greeting takes when it shrinks away
+const SMALL = "w-[min(60vw,15rem,44dvh)]";
+const STAGE = {
+  axel: { width: 392, height: 392, shape: "aspect-square", size: SMALL, bubble: 0.275 },
+  halloween: { width: 784, height: 960, shape: "aspect-[392/480]", size: SMALL, bubble: 0.275 },
+  christmas: { width: 1280, height: 1060, shape: "aspect-[640/530]", size: "w-[min(88vw,25rem,66dvh)]", bubble: 0.212 },
+  easter: { width: 860, height: 976, shape: "aspect-[430/488]", size: "w-[min(66vw,16.8rem,50dvh)]", bubble: 0.225 },
+} as const;
+
 // Root layouts can survive navigation after an offer is stopped. Check the
 // public live-only promotions policy once, only when an intro is due.
 async function currentHoliday(signal: AbortSignal): Promise<Holiday | null> {
@@ -56,8 +65,8 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
     const gear = document.querySelector<HTMLElement>("[data-axel-gear]");
     const done = () => setShow(false);
     if (!still || !gear) return done();
-    return drawGenie(still, gear, done);
-  }, [leaving, show]);
+    return drawGenie(still, gear, done, STAGE[holiday ?? "axel"].bubble);
+  }, [leaving, show, holiday]);
 
   useEffect(() => {
     setLeaving(false);
@@ -69,7 +78,7 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
     const controller = new AbortController();
     let active = true;
     const selection = currentHoliday(controller.signal).catch(() => null);
-    const deadline = window.setTimeout(() => controller.abort(), 2000);
+    const deadline = window.setTimeout(() => controller.abort(), 5000);
     const cancel = () => {
       active = false;
       controller.abort();
@@ -101,7 +110,7 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
     const fallback = () => {
       if (active) setHoliday(null);
     };
-    const timeout = window.setTimeout(fallback, 3000);
+    const timeout = window.setTimeout(fallback, 9000);
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") setShow(false);
     };
@@ -180,10 +189,11 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
   }, [show, holiday]);
 
   if (!show || path !== "/") return null;
+  const stage = STAGE[holiday ?? "axel"];
   return (
     <div
       style={{ opacity: ready ? 1 : 0 }}
-      className={`fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.5rem)] right-2 z-50 w-[min(42vw,15rem,44dvh)] motion-reduce:hidden sm:w-[min(64vw,15rem,44dvh)] sm:bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+3.5rem)] sm:right-3 ${leaving || !ready ? "pointer-events-none" : "cm-axel-arrive"}`}
+      className={`fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.5rem)] right-2 z-50 ${stage.size} motion-reduce:hidden sm:bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+3.5rem)] sm:right-3 ${leaving || !ready ? "pointer-events-none" : "cm-axel-arrive"}`}
     >
       <button disabled={leaving || !ready} type="button" onClick={onOpen} aria-label="Hi! I'm Axel 👋 How can I help you today? Open chat"
         className="block w-full rounded-3xl focus-visible:outline-brand">
@@ -201,10 +211,10 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
         )}
         <canvas
           ref={surface}
-          width={392}
-          height={392}
+          width={stage.width}
+          height={stage.height}
           aria-hidden="true"
-          className="block aspect-square w-full drop-shadow-lg"
+          className={`block w-full drop-shadow-lg ${stage.shape}`}
         />
       </button>
     </div>
