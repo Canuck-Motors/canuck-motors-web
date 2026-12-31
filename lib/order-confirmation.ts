@@ -2,6 +2,7 @@ import { enabled as warrantyEnabled } from "@/lib/warranty";
 import { prompt as warrantyPrompt } from "@/lib/warranty-model";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { grandTotal, storedTaxLines } from "@/lib/order-totals";
+import { loadOrderDiscount } from "@/lib/order-discount";
 import { isEmailConfigured, sendAppEmail } from "@/lib/email";
 import { brandedEmail } from "@/lib/email-template";
 
@@ -49,7 +50,10 @@ export async function sendOrderConfirmation(orderId: string): Promise<void> {
     const name = String(claimed.customer_name ?? "").trim() || "there";
     const number = String(claimed.order_number ?? "");
 
-    const rows: [string, string][] = [["Subtotal", money(subtotal)]];
+    const offer = await loadOrderDiscount(admin, orderId);
+    const rows: [string, string][] = offer
+      ? [["Regular price", money(subtotal + offer.saved)], [offer.label, `-${money(offer.saved)}`], ["Subtotal", money(subtotal)]]
+      : [["Subtotal", money(subtotal)]];
     if (fee > 0) rows.push([method, money(fee)]);
     for (const t of taxLines) rows.push([t.name, money(Number(t.cents) / 100)]);
     if (taxLines.length === 0 && oldTax > 0) rows.push(["Tax", money(oldTax)]);

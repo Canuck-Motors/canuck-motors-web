@@ -3,6 +3,8 @@ import { grandTotal, storedTaxLines } from "@/lib/order-totals";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { formatGst } from "@/lib/gst";
+import { loadOrderDiscount } from "@/lib/order-discount";
 import InvoicePrintButton from "@/components/account/InvoicePrintButton";
 
 export const instant = false;
@@ -50,6 +52,15 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     .maybeSingle();
   if (!order) notFound();
 
+  const offer = await loadOrderDiscount(supabase, order.id);
+
+  // Read separately: these columns come from database/customer_gst.sql
+  const { data: buyer } = await supabase
+    .from("orders")
+    .select("buyer_gst_number, buyer_business_name")
+    .eq("id", order.id)
+    .maybeSingle();
+
   const paid = ["paid", "refunded", "partially_refunded"].includes(String(order.payment_status));
   const items = ((order.order_items ?? []) as { product_name: string; sku: string; unit_price: number; quantity: number; cancelled_on?: string | null }[]).filter(
     (i) => !i.cancelled_on
@@ -94,7 +105,15 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       </div>
 
       <div className="mt-8 grid gap-6 text-sm sm:grid-cols-2">
-        <AddressBlock title="Bill to" a={(order.billing_address ?? null) as Addr} fallbackName={order.customer_name} />
+        <div>
+          <AddressBlock title="Bill to" a={(order.billing_address ?? null) as Addr} fallbackName={order.customer_name} />
+          {buyer?.buyer_gst_number && (
+            <div className="mt-2" data-no-translate>
+              {buyer.buyer_business_name && <p className="font-semibold">{buyer.buyer_business_name}</p>}
+              <p>GST/HST no. {formatGst(buyer.buyer_gst_number)}</p>
+            </div>
+          )}
+        </div>
         <AddressBlock title="Ship to" a={(order.shipping_address ?? null) as Addr} fallbackName={order.customer_name} />
       </div>
       <p className="mt-4 text-sm text-black/70">{order.customer_email}</p>
@@ -124,6 +143,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       </table>
 
       <dl className="mt-4 ml-auto w-full max-w-xs space-y-1 text-sm">
+        {offer && (
+          <>
+            <div className="flex justify-between"><dt>Regular price</dt><dd>{money(subtotal + offer.saved)}</dd></div>
+            <div className="flex justify-between gap-4"><dt>{offer.label}</dt><dd>-{money(offer.saved)}</dd></div>
+          </>
+        )}
         <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(subtotal)}</dd></div>
         {fee > 0 && <div className="flex justify-between"><dt>{method}</dt><dd>{money(fee)}</dd></div>}
         {taxLines.map((t) => (

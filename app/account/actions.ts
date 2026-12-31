@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { saveCustomerGst } from "@/lib/customer-gst";
 
 export async function updateCommunicationPreferences(formData: FormData) {
   const supabase = await createClient();
@@ -87,6 +88,12 @@ export async function updateProfile(_prev: ProfileState, formData: FormData): Pr
       postal_code: `${postalRaw.slice(0, 3)} ${postalRaw.slice(3)}`,
       country: "CA",
     };
+  }
+
+  // Optional GST number (the field is hidden until database/customer_gst.sql has been run)
+  if (formData.has("gst_number")) {
+    const problem = await saveCustomerGst(auth.user.id, clean(formData.get("gst_number"), 30), clean(formData.get("gst_business_name")));
+    if (problem) return { ok: false, message: problem };
   }
 
   const { error } = await supabase

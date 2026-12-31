@@ -9,6 +9,7 @@ import { withMaterial } from "@/lib/material";
 import CartInteractive from "@/components/cart/cart-interactive";
 import CartRefresh from "@/components/cart/CartRefresh";
 import { closedCartItems } from "@/lib/closed-cart";
+import { getLiveDiscount } from "@/lib/promo-store";
 
 export const instant = false;
 
@@ -172,6 +173,8 @@ export default async function CartPage({ searchParams }: PageProps) {
       };
     }>;
 
+  const discount = await getLiveDiscount();
+
   // Uber same-day is only offered to customers whose account address is in Vancouver or Burnaby.
   const saved = (profile.shipping_address ?? {}) as Record<string, string | null>;
   const savedCity = String(saved.city ?? "").trim();
@@ -254,6 +257,7 @@ export default async function CartPage({ searchParams }: PageProps) {
         <CartRefresh />
         <CartInteractive
           key={initialLines.map((l) => `${l.id}:${l.quantity}`).join(",")}
+          discount={discount}
           initialLines={initialLines} uberEligible={uberEligible} mcfOn={mcfOn} uberDefaults={uberDefaults} shipPostalDefault={String(saved.postal_code ?? "")}
           shipAccountLabel={[saved.line1, saved.city, saved.province, saved.postal_code].filter(Boolean).join(", ")}
         />

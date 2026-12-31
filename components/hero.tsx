@@ -1,7 +1,10 @@
 "use client";
 
+import PageLine from "@/components/PageLine";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ChevronDown } from "lucide-react";
+import FinderOffer from "@/components/promo/FinderOffer";
+import type { Promo } from "@/lib/promo";
 import LoadingAnimation from "@/components/LoadingAnimation";
 import { createClient } from "@/lib/supabase/client";
 // import { useRouter } from "next/router";
@@ -190,7 +193,7 @@ function HeroVideo() {
   );
 }
 
-export function Hero() {
+export function Hero({ offer = null }: { offer?: Promo | null }) {
   const [supabase] = useState(() => createClient());
   const router = useRouter();
   // ---------------------------------------------
@@ -607,6 +610,7 @@ export function Hero() {
                   Find parts made for your vehicle
                 </h2>
               </div>
+              {offer && <FinderOffer promo={offer} />}
               <p className="text-sm font-semibold text-white/85">
                 Year → Make → Model → Engine → Trim
               </p>
@@ -757,7 +761,7 @@ export function Hero() {
           </div>
 
           {/* Search / reset (the vehicle finder is the only search here) */}
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div data-fall-end className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="sm:w-80">
               <input
                 value={vin}
@@ -796,6 +800,7 @@ export function Hero() {
           </div>
         </div>
       </div>
+      <PageLine />
     </section>
   );
 }

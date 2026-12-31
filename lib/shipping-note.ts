@@ -24,7 +24,7 @@ export async function shippingNote(): Promise<string> {
       text =
         `\n\nSHIPPING (only answer if asked): standard shipping is worked out at checkout from the customer's postal code and the parcel weight, so say the exact price shows in the cart once they enter their postal code. ` +
         `Typical prices in CAD for parcels up to ${bands.join(" kg / ")} kg: ${lines.join("; ")}. ` +
-        `Heavier orders get a custom quote (contactus@canuckmotors.ca, 604-445-0147). Parcels usually arrive 2 to 5 business days after they ship. Vancouver and Burnaby customers can also choose Uber same-day delivery. Do not state refund or return rules.`;
+        `Heavier orders get a custom quote (contactus@canuckmotors.ca, 604-445-0147). Parcels usually arrive 2 to 5 business days after they ship. Vancouver and Burnaby customers can also choose Uber same-day delivery.`;
     }
   } catch {
     text = "";

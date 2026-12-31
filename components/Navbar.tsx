@@ -6,7 +6,7 @@ export default async function Navbar() {
   const links = NAV_LINKS.filter((l) => l.locked || !hidden.includes(l.key));
 
   return (
-    <nav className="w-full border-b border-white/5 bg-ink text-white shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
+    <nav data-fall-start className="w-full border-b border-white/5 bg-ink text-white shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
       <div className="cm-container flex items-center gap-8 overflow-x-auto">
         {links.map((l) => (
           <Link
@@ -23,6 +23,7 @@ export default async function Navbar() {
           Built for fitment
         </span>
       </div>
+      <div className="cm-stripe cm-nav-line h-1" aria-hidden="true" />
     </nav>
   );
 }

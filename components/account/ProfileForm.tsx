@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { updateProfile, type ProfileState } from "@/app/account/actions";
+import { formatGst, gstError, normalizeGst } from "@/lib/gst";
 
 export type ProfileValues = {
   first_name: string;
@@ -10,6 +11,7 @@ export type ProfileValues = {
   phone_number: string;
   whatsapp_opt_in: boolean;
   address: { line1: string; line2: string; city: string; province: string; postal_code: string };
+  gst: { number: string; business_name: string; verified: boolean } | null;
 };
 
 const PROVINCES: [string, string][] = [
@@ -43,6 +45,12 @@ export default function ProfileForm({ values }: { values: ProfileValues }) {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
   const picked = useRef(a.line1);
+  const [gst, setGst] = useState(formatGst(values.gst?.number ?? ""));
+  const [gstName, setGstName] = useState(values.gst?.business_name ?? "");
+  const gstProblem = gstError(gst);
+  // Stay quiet while they are still typing the first 9 digits
+  const showGstProblem = Boolean(gstProblem) && normalizeGst(gst).length >= 9;
+  const gstSaved = Boolean(values.gst?.number) && normalizeGst(gst) === values.gst?.number && gstName.trim() === values.gst?.business_name;
 
   // Street suggestions anywhere in Canada: wait for a short pause in typing, then ask the server.
   useEffect(() => {
@@ -164,6 +172,50 @@ export default function ProfileForm({ values }: { values: ProfileValues }) {
           </div>
         </div>
       </div>
+
+      {values.gst && (
+        <div>
+          <h3 className="text-sm font-black uppercase tracking-widest text-ink">GST/HST number (optional)</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            For GST-registered businesses. GST/HST is still charged at payment. Your number is shown on your invoices for your tax records.
+          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className={label} htmlFor="gst_number">GST/HST number</label>
+              <input
+                id="gst_number"
+                name="gst_number"
+                value={gst}
+                onChange={(e) => setGst(e.target.value)}
+                onBlur={() => !gstProblem && setGst(formatGst(normalizeGst(gst)))}
+                placeholder="123456789 RT0001"
+                autoComplete="off"
+                maxLength={20}
+                aria-invalid={showGstProblem}
+                aria-describedby="gst-help"
+                className={input}
+              />
+              <p id="gst-help" aria-live="polite" className={`mt-1.5 text-xs font-semibold ${showGstProblem ? "text-red-600" : gstSaved && values.gst.verified ? "text-green-700" : "text-muted-foreground"}`}>
+                {showGstProblem ? gstProblem : gstSaved ? (values.gst.verified ? "Verified with the CRA registry" : "Saved, not verified yet") : ""}
+              </p>
+            </div>
+            <div>
+              <label className={label} htmlFor="gst_business_name">Registered business name</label>
+              <input
+                id="gst_business_name"
+                name="gst_business_name"
+                value={gstName}
+                onChange={(e) => setGstName(e.target.value)}
+                required={gst.trim() !== ""}
+                placeholder="ABC Auto Parts Ltd."
+                autoComplete="organization"
+                maxLength={120}
+                className={input}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-4">
         <button type="submit" disabled={pending} className="cm-button-dark min-w-40 disabled:opacity-60">

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { grandTotal } from "@/lib/order-totals";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Gauge, Package, ShoppingCart, UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import ProfileForm from "@/components/account/ProfileForm";
+import { loadCustomerGst } from "@/lib/customer-gst";
 
 export const instant = false;
 
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
 };
 
 export default async function AccountPage() {
+  // Render at request time: the auth check reads the clock (Date.now) internally
+  await connection();
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
 
@@ -44,12 +47,7 @@ export default async function AccountPage() {
 
   const { data: staffRole } = await supabase.rpc("current_user_staff_role");
 
-  const { data: orders } = await supabase
-    .from("orders")
-    .select("id, order_number, status, payment_status, total_amount, delivery_fee, sales_tax, currency, created_on")
-    .eq("user_id", profile.id)
-    .order("created_on", { ascending: false })
-    .limit(5);
+  const gst = await loadCustomerGst(authData.user.id);
 
   const saved = (profile.shipping_address ?? {}) as Record<string, string | null>;
   const savedValues = {
@@ -65,6 +63,13 @@ export default async function AccountPage() {
       province: saved.province ?? "",
       postal_code: saved.postal_code ?? "",
     },
+    gst: gst.available
+      ? {
+          number: gst.row?.gst_number ?? "",
+          business_name: gst.row?.business_name ?? "",
+          verified: gst.row?.status === "verified",
+        }
+      : null,
   };
 
   return (
@@ -110,49 +115,6 @@ export default async function AccountPage() {
           <p className="cm-eyebrow">Profile</p>
           <h2 className="mt-2 text-2xl font-black tracking-[-0.03em] text-ink">My details</h2>
           <ProfileForm values={savedValues} />
-        </section>
-
-        <section className="mt-10 rounded-[28px] border border-black/5 bg-white p-6 shadow-[0_16px_46px_rgba(0,0,0,0.06)] md:p-8">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <p className="cm-eyebrow">Recent activity</p>
-              <h2 className="mt-2 text-2xl font-black tracking-[-0.03em] text-ink">Recent orders</h2>
-            </div>
-            <Link href="/account/orders" className="text-sm font-bold text-brand hover:underline">
-              View all
-            </Link>
-          </div>
-
-          <div className="mt-6 divide-y">
-            {(orders ?? []).length === 0 ? (
-              <div className="py-8 text-sm text-muted-foreground">
-                You have not placed any orders yet.
-              </div>
-            ) : (
-              (orders ?? []).map((order) => (
-                <Link
-                  key={order.id}
-                  href={`/account/orders/${order.id}`}
-                  className="flex flex-wrap items-center justify-between gap-4 py-5 transition hover:text-brand"
-                >
-                  <div>
-                    <p className="font-bold text-ink">{order.order_number}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {new Date(order.created_on).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-ink">
-                      ${grandTotal(order).toFixed(2)} {order.currency}
-                    </p>
-                    <p className="mt-1 text-sm capitalize text-muted-foreground">
-                      {order.status.replace("_", " ")}
-                    </p>
-                  </div>
-                </Link>
-              ))
-            )}
-          </div>
         </section>
       </div>
     </main>

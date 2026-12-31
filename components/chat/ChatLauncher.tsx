@@ -6,8 +6,12 @@ import AxelIntro from "./AxelIntro";
 import dynamic from "next/dynamic";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import type { Promo } from "@/lib/promo";
 import AxelIcon from "./AxelIcon";
+import { AxelHat, useChatEvent } from "./ChatEvent";
 
+// Never part of the real site: this is only true on a developer's computer
+const EventPreview = process.env.NODE_ENV === "development" ? dynamic(() => import("./EventPreview"), { ssr: false }) : null;
 const ChatWindow = dynamic(() => import("./ChatWindow"), { ssr: false });
 
 const PREFIX = "cm-axel-chat-v2:";
@@ -24,7 +28,9 @@ function wipe(only?: string) {
   }
 }
 
-export default function ChatLauncher() {
+export default function ChatLauncher({ promo = null }: { promo?: Promo | null }) {
+  const [preview, setPreview] = useState<Promo | null>(null);
+  const event = useChatEvent(preview ?? promo);
   const [open, setOpen] = useState(false);
   // A saved conversation exists: the button turns white with red text so the
   // customer can see their chat is still there.
@@ -141,7 +147,8 @@ export default function ChatLauncher() {
       )}
       {(open || started) && who && (
         <div ref={boxRef} className={open ? (closing ? "pointer-events-none" : "") : "hidden"}>
-          <ChatWindow key={who} storeKey={`${PREFIX}${who}`} name={firstName} signedIn={who !== "guest"} onClose={minimize} />
+          <ChatWindow key={who} storeKey={`${PREFIX}${who}`} name={firstName} signedIn={who !== "guest"} event={event} onClose={minimize} />
+          {EventPreview && <EventPreview onPick={setPreview} />}
         </div>
       )}
       <button
@@ -157,8 +164,9 @@ export default function ChatLauncher() {
             : "bg-brand text-white hover:bg-brand-dark"
         }`}
       >
-        <span ref={gearRef} data-axel-gear className="inline-flex h-8 w-8 shrink-0">
+        <span ref={gearRef} data-axel-gear className="relative inline-flex h-8 w-8 shrink-0">
           <AxelIcon className="h-8 w-8" inverted={hasChat} />
+          <AxelHat event={event} />
         </span>
         <span className="text-sm font-black tracking-tight">Ask Axel</span>
       </button>

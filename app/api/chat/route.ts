@@ -12,6 +12,8 @@ import {
   type CatalogProduct,
 } from "@/lib/catalog";
 import { isSpecMessage } from "@/lib/axel-narrow";
+import { HELP, helpIntent, orderNumberIn, orderReply, ownLinks } from "@/lib/axel-help";
+import { myOrders } from "@/lib/my-orders";
 import { shippingNote } from "@/lib/shipping-note";
 import {
   buildFacts,
@@ -55,7 +57,6 @@ Reading tool results (find_parts_for_vehicle and find_parts_by_vin):
 - status "not_decoded" or "error": say we couldn't read that right now and ask for the year, make and model instead.
 
 Other rules:
-- If the customer forgot their password, username or email: customers sign in with their email address. Send them to [Forgot password](/auth/forgot-password) to reset it by email, or the [login page](/login). Never say you can't help with this.
 - Whenever the customer gives or changes the trim, engine, model, year, make or part, ALWAYS call find_parts_for_vehicle again with ALL the details known so far (year, make, model, engine, trim, part). Never answer from the earlier results and never say results are "the same" or that a part "will fit" without a new tool call.
 - Products, SKUs and prices come only from tool results. Never invent them.
 - Never state, guess or assume any detail of a part (bolts, pulley, drive type, material, size, anything) that is not written in a tool result, and never pick one part over another yourself. When a search has more than one possible part, only the search narrows it: if the customer describes their old part, call find_parts_for_vehicle again with the active search details; if it is still not settled, ask for the number printed on the old part or the VIN. Saying "that's your match" without a tool result showing a single part is a serious mistake: the customer buys the wrong part.
@@ -70,10 +71,14 @@ Other rules:
 - search_catalog does NOT confirm fitment: say so and ask for the vehicle or VIN to confirm.
 - Always pass the customer's part in the "part" field of the vehicle and VIN tools. Only mention stock when a tool result gives availability; never say a part is in stock otherwise.
 - Never claim what kinds of vehicles or parts we do or don't carry in general; only say what the tool results show for this vehicle and part.
-- Orders: customers see every order, its status and tracking in [My orders](/account/orders) (sign in first). You cannot see orders. For anything else about an order, give contactus@canuckmotors.ca and 604-445-0147.
-- Returns: the customer opens the order in [My orders](/account/orders) and uses "Return this item" (they can add photos), and the team follows up. Do not state return windows, refund amounts or rules.
-- Warranty or anything not covered here: say the team will confirm it, and give contactus@canuckmotors.ca and 604-445-0147. Never state warranty terms.
-- If the customer wants a person, a call or a human: give contactus@canuckmotors.ca and 604-445-0147 right away, and offer to keep helping with the part.
+- Help questions (orders, returns, sign-in, contact) may use up to four short sentences. Answer the question first, then say what to do next. Never answer them with only "contact us" or "see About us".
+- Orders: for ANY question about the customer's own order (where it is, when it arrives, tracking, cancelling, returning, invoice), call get_my_orders first and answer from it: name the order number, its status, the tracking link when there is one and the expected date when there is one. Link orders as [Order NUMBER](url) with the url from the tool. Never guess a status or a date. If signed_in is false, ask them to [sign in](/login) and ask again, or to call with their order number. If they have several open orders and it is unclear which one, name them and ask.
+- Cancelling: only when can_cancel is true. They open the order and use "Cancel order"; the refund goes to the original payment method. To change an address or an item, they should call 604-445-0147 right away, before it ships.
+- Returns: standard-delivery orders can be returned within 30 days of delivery (return_until shows the last day). They open the order, tap "Return this item", choose a reason and add photos, and wait for approval before sending it back. Exchanges are possible when approved: they write it in the details or call. Uber same-day orders are final sale: no cancellation, return or exchange. State no other return or refund rule; link the [full policy](/warranty-returns-exchanges).
+- Wrong, damaged or missing item: say sorry, tell them not to install it, and use the return steps (with photos). For a missing parcel or item, they should call or email with the order number.
+- Warranty: coverage depends on the part. They send the order number, part number, what happened and photos to contactus@canuckmotors.ca. Never state a warranty length.
+- Sign-in: customers use their email and password. Forgot it: [Reset password](/auth/forgot-password), then the newest email, then a new password of at least 8 characters. No email: check spam, check it is the registered address, wait a minute and send again. No account: [Create an account](/register). Never ask for a password.
+- If the customer wants a person, a call or a human, or you can't answer: give [604-445-0147](tel:+16044450147) and [contactus@canuckmotors.ca](mailto:contactus@canuckmotors.ca) right away and say what to have ready (order number, or vehicle and part). Do not invent opening hours, an address or a reply time.
 - If the customer asks for a category list, use list_categories.
 - If the customer says a question was repeated or asks what fits their vehicle, say sorry in one short sentence and call find_parts_for_vehicle again with the details of the active search (given below when there is one). Never claim a part fits or is shown unless a tool result returned it.
 - Whenever you mention the customer's vehicle, give it in full: year, make, model, trim and engine (litres and cylinders) when known, e.g. "2024 Ford F-150 XLT with the 2.7L 6-cylinder".
@@ -144,6 +149,11 @@ const tools: Anthropic.ToolUnion[] = [
       properties: { query: { type: "string", description: "Search text" } },
       required: ["query"],
     },
+  },
+  {
+    name: "get_my_orders",
+    description: "The signed-in customer's own latest orders: status, tracking, expected date, and whether each can still be cancelled or returned. Call it for any question about their order.",
+    input_schema: { type: "object", properties: {} },
   },
   {
     name: "list_categories",
@@ -227,6 +237,20 @@ async function runTool(name: string, input: any) {
             }
           : {}),
       };
+    }
+
+    if (name === "get_my_orders") {
+      const orders = await myOrders();
+      return orders
+        ? {
+            signed_in: true,
+            // Open orders first: those are what people ask about
+            orders: [...orders].sort((a, b) => Number(b.stage === "preparing" || b.stage === "moving") - Number(a.stage === "preparing" || a.stage === "moving")).slice(0, 5).map((o) => ({
+              number: o.number, url: o.url, placed: o.placed, status: o.status, carrier: o.carrier, tracking_number: o.tracking,
+              tracking_url: o.trackingUrl, expected: o.expected, delivered: o.delivered, can_cancel: o.canCancel, return_until: o.returnUntil, uber_same_day: o.sameDay,
+            })),
+          }
+        : { signed_in: false };
     }
 
     if (name === "list_categories") return await listCategories();
@@ -623,6 +647,27 @@ export async function POST(req: Request) {
       ? { tool: body.context.tool, input: body.context.input }
       : null;
   const lastText = String(messages[messages.length - 1].content);
+
+  // Orders, sign-in and contact: a typed question gets the same checked answer as the buttons
+  const orderNumber = orderNumberIn(lastText);
+  const topic = helpIntent(lastText) ?? (orderNumber ? "track" : null);
+  if (topic) {
+    try {
+      if (HELP[topic].orders) {
+        const all = await myOrders();
+        const asked = orderNumber && all ? all.filter((o) => o.number.toUpperCase().endsWith(orderNumber)) : all;
+        const found = orderNumber && all && !asked?.length
+          ? { reply: `I can't find order CM-${orderNumber} on this account. Check the number, or sign in with the email you used for it.`, next: ["order", "whichemail", "team"] }
+          : orderReply(topic, asked);
+        return NextResponse.json({ reply: found.reply, help: found.next, choices: null, context: ctx });
+      }
+      const hours = topic === "team" && /\b(hours|open)\b/i.test(lastText) ? "I don't have our opening hours here, but a quick call will tell you.\n\n" : "";
+      return NextResponse.json({ reply: hours + HELP[topic].reply, help: HELP[topic].next, choices: null, context: ctx });
+    } catch (error) {
+      console.error("Axel help failed:", error); // the AI answers instead
+    }
+  }
+
   requestHints.enterWith({ position: positionFromText(messages.filter((m) => m.role === "user").map((m) => String(m.content))) });
 
   const partNumberTyped = !!ctx && looksLikePartNumber(lastText);
@@ -817,7 +862,7 @@ export async function POST(req: Request) {
           : "";
 
         return NextResponse.json({
-          reply: replyText + list,
+          reply: ownLinks(replyText) + list,
           products: outShown,
           choices,
           context: lastCtx,
@@ -875,6 +920,8 @@ export async function POST(req: Request) {
             if (p?.sku) seenSkus.add(String(p.sku).toUpperCase());
             for (const n of partNumbersIn(String(p?.url ?? ""))) seenSkus.add(n);
           }
+          // An order number is not a made-up part number
+          for (const o of (out?.orders ?? []) as { number: string }[]) for (const n of partNumbersIn(o.number)) seenSkus.add(n);
           if (askedSku && block.name === "find_parts_for_vehicle" && toolInput.year && toolInput.make && toolInput.model) {
             const chk = await skuListedForVehicle(askedSku, Number(toolInput.year), String(toolInput.make), String(toolInput.model));
             if (chk) {
@@ -893,7 +940,7 @@ export async function POST(req: Request) {
             `${block.name}:`,
             JSON.stringify(block.input),
             "->",
-            JSON.stringify(out).slice(0, 300),
+            block.name === "get_my_orders" ? "(customer orders)" : JSON.stringify(out).slice(0, 300),
           );
 
           if (

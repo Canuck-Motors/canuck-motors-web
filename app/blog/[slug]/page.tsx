@@ -1,3 +1,5 @@
+import PageLine from "@/components/PageLine";
+import OfferFall from "@/components/promo/OfferFall";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Image from "next/image";
@@ -160,6 +162,8 @@ export default async function BlogPostPage({ params }: PageProps) {
             </div>
           </div>
         </div>
+        <PageLine />
+        <OfferFall />
       </section>
 
       <AboutTabs />

@@ -1,3 +1,5 @@
+import PageLine from "@/components/PageLine";
+import OfferFall from "@/components/promo/OfferFall";
 import BrandNeon from "@/components/BrandNeon";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -83,6 +85,8 @@ export default async function BrandPage({ params }: PageProps) {
               Open vehicle finder
             </Link>
           </div>
+          <PageLine />
+          <OfferFall />
         </section>
 
         <section className="cm-container py-12 md:py-16">

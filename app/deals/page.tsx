@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import DealsHero from "@/components/promo/DealsHero";
+import PromoBanner from "@/components/promo/PromoBanner";
+import { getActivePromo } from "@/lib/promo-store";
 
 export const metadata: Metadata = {
   title: "Deals & Offers",
@@ -8,11 +11,12 @@ export const metadata: Metadata = {
   alternates: { canonical: "/deals" },
 };
 
-export default function DealsPage() {
+export default async function DealsPage() {
+  const promo = await getActivePromo();
   return (
     <>
       <main className="min-h-screen bg-[linear-gradient(180deg,#fff7ed_0%,#ffffff_24%,#fafafa_100%)]">
-        <section className="bg-ink text-white">
+        <DealsHero promo={promo}>
           <div className="cm-container py-14 md:py-20">
             <p className="cm-eyebrow">Offers</p>
             <h1 className="mt-3 max-w-3xl text-4xl font-black tracking-[-0.045em] md:text-6xl">
@@ -23,10 +27,16 @@ export default function DealsPage() {
               discounts or misleading sale pricing.
             </p>
           </div>
-        </section>
+        </DealsHero>
 
         <section className="cm-container py-12 md:py-16">
+          {promo && (
+            <div className="mb-8">
+              <PromoBanner content={promo.content} link={promo.link === "/deals" ? "/products" : promo.link} endsAt={promo.ends_at} />
+            </div>
+          )}
           <div className="grid gap-6 lg:grid-cols-2">
+            {!promo && (
             <div className="rounded-[28px] border border-brand/15 bg-brand-tint/55 p-7">
               <p className="cm-eyebrow">Current status</p>
               <h2 className="mt-3 text-2xl font-black text-ink">
@@ -44,6 +54,7 @@ export default function DealsPage() {
                 </Link>
               </div>
             </div>
+            )}
 
             <div className="rounded-[28px] bg-ink p-7 text-white shadow-[0_18px_50px_rgba(0,0,0,0.12)]">
               <p className="text-xs font-black uppercase tracking-[0.2em] text-brand">

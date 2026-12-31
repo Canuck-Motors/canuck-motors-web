@@ -321,7 +321,22 @@ export async function POST(request: Request) {
           }
         }
 
-        if (failed) {
+        // An older payment page of this order expired, but the customer has a newer one open: keep the order.
+        let replaced = false;
+        if (event.type === "checkout.session.expired") {
+          const { data: newest, error: newestError } = await admin
+            .from("payments")
+            .select("provider_checkout_session_id")
+            .eq("order_id", orderId)
+            .eq("provider", "stripe")
+            .order("created_on", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (newestError) throw new Error(newestError.message);
+          replaced = !!newest?.provider_checkout_session_id && newest.provider_checkout_session_id !== object.id;
+        }
+
+        if (failed && !replaced) {
           const rpcName =
             order?.order_type === "exchange_replacement"
               ? "release_exchange_replacement"

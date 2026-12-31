@@ -3,7 +3,9 @@
 import { getLang } from "@/lib/i18n/lang";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { HELP, isHelpId, type HelpId } from "@/lib/axel-help";
 import AxelIcon from "./AxelIcon";
+import { AxelHat, ChatOffer, ChatScene, type ChatEvent } from "./ChatEvent";
 
 // `send` (optional) is the exact message each option sends, e.g. "Change my answer"
 type Choices = { level: string; options: string[]; spec?: string; send?: string[] };
@@ -12,6 +14,7 @@ type Msg = {
   content: string;
   choices?: Choices;
   local?: boolean; // handled in the browser, never sent to the AI
+  help?: boolean; // local, but sent along so the AI understands a typed follow-up
   old?: boolean; // from an earlier visit: shown above, never sent to the AI
   divider?: boolean; // "New conversation" separator
   welcome?: boolean; // the two greeting messages
@@ -75,9 +78,9 @@ function makeWelcome(name: string): Msg[] {
 
 const MENU = [
   { id: "parts", label: "I'm looking for parts" },
-  { id: "order", label: "Help with my order" },
-  { id: "login", label: "Login or password help" },
-  { id: "team", label: "Talk to our team" },
+  { id: "order", label: HELP.order.label },
+  { id: "login", label: HELP.login.label },
+  { id: "team", label: HELP.team.label },
 ];
 
 type PartOption = { label: string; text: string };
@@ -92,7 +95,7 @@ const LEVEL_LABEL: Record<string, string> = {
 const linkClass =
   "font-semibold text-brand underline underline-offset-2 hover:text-brand-dark";
 
-const safeHref = (href: string) => /^(\/|https?:\/\/)/.test(href);
+const safeHref = (href: string) => /^(\/|https?:\/\/|tel:|mailto:)/.test(href);
 
 // Turns [text](url) into a link that opens in a new tab,
 // so the customer keeps the chat open.
@@ -104,7 +107,7 @@ function renderLinks(text: string, keyPrefix: string) {
         <a
           key={`${keyPrefix}-${i}`}
           href={md[2]}
-          target="_blank"
+          target={/^(tel|mailto):/.test(md[2]) ? undefined : "_blank"}
           rel="noopener noreferrer"
           className={linkClass}
         >
@@ -238,12 +241,13 @@ function renderBold(text: string) {
   return <div>{out}</div>;
 }
 
-function Avatar({ size, active = false }: { size: string; active?: boolean }) {
+function Avatar({ size, active = false, event = null }: { size: string; active?: boolean; event?: ChatEvent | null }) {
   return (
     <span
-      className={`flex shrink-0 items-center justify-center rounded-full bg-brand shadow-sm ${size}`}
+      className={`relative flex shrink-0 items-center justify-center rounded-full bg-brand shadow-sm ${event ? "ring-1 ring-white/40" : ""} ${size}`}
     >
       <AxelIcon active={active} className="h-[62%] w-[62%]" />
+      <AxelHat event={event} />
     </span>
   );
 }
@@ -256,11 +260,13 @@ export default function ChatWindow({
   storeKey,
   name,
   signedIn = false,
+  event = null,
 }: {
   onClose: () => void;
   storeKey: string; // one saved chat per person (see ChatLauncher)
   name?: string; // first name of the signed-in customer
   signedIn?: boolean; // signed in: the chat is also saved to the account (any device)
+  event?: ChatEvent | null; // running offer: its colours and drawings
 }) {
   const WELCOME = useMemo(() => makeWelcome(name ?? ""), [name]);
   // ChatWindow only renders in the browser, so localStorage is safe here
@@ -289,9 +295,10 @@ export default function ChatWindow({
     };
   }, [stageNow]);
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(""); // what Axel is doing, "" = nothing
+  const [helpNext, setHelpNext] = useState<HelpId[]>([]);
   const [intro, setIntro] = useState(true);
-  const [stage, setStage] = useState<"menu" | "parts" | "chat">("menu");
+  const [stage, setStage] = useState<"menu" | "parts" | "chat" | "help">("menu");
   useEffect(() => setStageNow(stage), [stage]);
   const pathname = usePathname();
   const endRef = useRef<HTMLDivElement>(null);
@@ -369,13 +376,16 @@ export default function ChatWindow({
   }, []);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+    // The whole way down, so the buttons under the last message are never cut off
+    const box = endRef.current?.parentElement;
+    box?.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+  }, [messages, loading, stage, helpNext, partOptions]);
 
     const last = messages[messages.length - 1];
   const choices = !loading && last.role === "assistant" ? last.choices : undefined;
 
   const pickMenu = (id: string, label: string) => {
+    if (loading) return;
     const user: Msg = { role: "user", content: label, local: true };
     ctxRef.current = null; // a menu choice starts fresh: no answers from an earlier search
     if (id === "parts") {
@@ -389,42 +399,33 @@ export default function ChatWindow({
         },
       ]);
       setStage("parts");
-    } else if (id === "login") {
-      setMessages((m) => [
-        ...m,
-        user,
-        {
-          role: "assistant",
-          local: true,
-          content:
-            "No problem. You sign in with your email address. To reset your password, use [Forgot password](/auth/forgot-password) and we'll email you a link. If you don't remember which email you used, try your usual ones on the [login page](/login), or reach our team from [About us](/about).",
-        },
-      ]);
-      setStage("menu");
-    } else if (id === "order") {
-      setMessages((m) => [
-        ...m,
-        user,
-        {
-          role: "assistant",
-          local: true,
-          content:
-            "You can see your order status and details in [My orders](/account/orders). Sign in first if asked. If something looks wrong, tell us from [About us](/about).",
-        },
-      ]);
-      setStage("menu");
-    } else {
-      setMessages((m) => [
-        ...m,
-        user,
-        {
-          role: "assistant",
-          local: true,
-          content:
-            "Our team is happy to help. Please reach us through [About us](/about). Or tell me the part you need and I'll find it.",
-        },
-      ]);
-      setStage("menu");
+    } else if (isHelpId(id)) {
+      void showHelp(id, user);
+    }
+  };
+
+  // Orders, sign-in and contact: our own answers (lib/axel-help.ts), with buttons for the next question
+  const showHelp = async (id: HelpId, user: Msg) => {
+    const asked = [...messages, { ...user, help: true }];
+    const answer = (content: string, next: HelpId[]) => {
+      setMessages([...asked, { role: "assistant", local: true, help: true, content }]);
+      setHelpNext(next);
+      setStage("help");
+    };
+    const topic = HELP[id];
+    if (!topic.orders) return answer(topic.reply ?? "", topic.next);
+    setMessages(asked);
+    setStage("chat");
+    setLoading("Axel is checking your orders");
+    try {
+      const res = await fetch(`/api/chat/help?topic=${id}`, { cache: "no-store" });
+      const data = (await res.json()) as { reply?: string; next?: HelpId[] };
+      if (!res.ok || !data.reply) throw new Error("No answer");
+      answer(data.reply, data.next ?? topic.next);
+    } catch {
+      answer("I couldn't load your orders just now. You can see them in [My orders](/account/orders), or call [604-445-0147](tel:+16044450147).", ["team"]);
+    } finally {
+      setLoading("");
     }
   };
 
@@ -436,12 +437,12 @@ export default function ChatWindow({
     setMessages(next);
     setStage("chat");
     setInput("");
-    setLoading(true);
+    setLoading("Axel is checking the catalog");
 
     try {
       // Skip the welcome messages so history starts with a user message
       const history = next
-        .filter((m) => !WELCOME.includes(m) && !m.local && !m.old && !m.divider)
+        .filter((m) => !WELCOME.includes(m) && (!m.local || m.help) && !m.old && !m.divider)
         .map((m) => ({ role: m.role, content: m.content }));
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -456,6 +457,10 @@ export default function ChatWindow({
       });
       const data = await res.json();
       if (data.context) ctxRef.current = data.context;
+      if (Array.isArray(data.help)) {
+        setHelpNext(data.help.filter(isHelpId));
+        setStage("help");
+      }
       if (data.debug) console.warn("Axel debug:", data.debug);
       setMessages([
         ...next,
@@ -471,7 +476,7 @@ export default function ChatWindow({
         { role: "assistant", content: "Connection problem. Please try again." },
       ]);
     } finally {
-      setLoading(false);
+      setLoading("");
     }
   };
 
@@ -482,14 +487,14 @@ export default function ChatWindow({
       className={`cm-window fixed inset-0 z-50 flex h-[100dvh] flex-col overflow-hidden bg-white sm:inset-auto sm:bottom-5 sm:right-5 sm:h-[78vh] sm:max-h-[620px] sm:w-[390px] sm:rounded-3xl sm:border sm:border-black/10 sm:shadow-[0_24px_70px_rgba(0,0,0,0.25)]`}
     >
       {/* Header: Axel only, kept slim */}
-      <div className="relative bg-white px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <div className="relative z-10 bg-white px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]" style={event ? { background: event.t.board, color: event.t.ink } : undefined}>
         <div className="flex items-center gap-3">
-          <Avatar size="h-9 w-9" active={loading || intro} />
+          <Avatar size="h-9 w-9" active={Boolean(loading) || intro} event={event} />
           <div className="min-w-0 flex-1">
-            <p className="text-base font-black leading-tight tracking-tight text-ink">
+            <p className="text-base font-black leading-tight tracking-tight">
               Axel
             </p>
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <p className={`flex items-center gap-1.5 text-xs ${event ? "" : "text-muted-foreground"}`}>
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" />
@@ -501,7 +506,7 @@ export default function ChatWindow({
             <button
               type="button"
               onClick={newChat}
-              className="rounded-full px-3 py-2 text-xs font-bold text-ink/60 transition hover:bg-brand-tint hover:text-brand"
+              className="rounded-full px-3 py-2 text-xs font-bold transition hover:bg-white hover:text-brand"
             >
               Clear history
             </button>
@@ -511,7 +516,7 @@ export default function ChatWindow({
             onClick={onClose}
             aria-label="Minimize chat"
             title="Minimize (your chat is kept)"
-            className="flex h-10 w-10 items-center justify-center rounded-full sm:h-8 sm:w-8 text-xl font-bold leading-none text-ink/60 transition hover:bg-brand-tint hover:text-brand"
+            className="flex h-10 w-10 items-center justify-center rounded-full sm:h-8 sm:w-8 text-xl font-bold leading-none transition hover:bg-white hover:text-brand"
           >
             –
           </button>
@@ -519,26 +524,30 @@ export default function ChatWindow({
             type="button"
             onClick={onClose}
             aria-label="Close chat"
-            className="flex h-10 w-10 items-center justify-center rounded-full sm:h-8 sm:w-8 text-xl leading-none text-ink/60 transition hover:bg-brand-tint hover:text-brand"
+            className="flex h-10 w-10 items-center justify-center rounded-full sm:h-8 sm:w-8 text-xl leading-none transition hover:bg-white hover:text-brand"
           >
             ×
           </button>
         </div>
 
-        <div className="cm-stripe absolute inset-x-0 bottom-0 h-1" />
+        {!event && <div className="cm-stripe absolute inset-x-0 bottom-0 h-1" />}
       </div>
+      {event && <ChatOffer event={event} />}
 
       {/* Messages */}
-      <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-secondary p-3 sm:p-4">
+      <div className="relative min-h-0 flex-1 bg-secondary">
+      {event && <ChatScene event={event} />}
+      <div className={`relative z-[1] h-full space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-4 ${event?.xmas ? "pb-9 pt-9 sm:pb-11 sm:pt-10" : ""}`}>
         {messages.map((m, i) =>
           m.divider ? (
             <div
               key={i}
-              className="cm-pop flex items-center gap-3 py-1 text-[11px] font-bold uppercase tracking-widest text-ink/40"
+              className={`cm-pop flex items-center gap-3 py-1 text-[11px] font-bold uppercase tracking-widest ${event ? "" : "text-ink/60"}`}
+              style={event ? { color: event.t.text } : undefined}
             >
-              <span className="h-px flex-1 bg-black/10" />
-              {m.content}
-              <span className="h-px flex-1 bg-black/10" />
+              <span className="h-px flex-1 bg-current opacity-25" />
+              <span className={event ? "rounded-full px-3 py-1" : ""} style={event ? { background: event.t.bg } : undefined}>{m.content}</span>
+              <span className="h-px flex-1 bg-current opacity-25" />
             </div>
           ) : (
           <div
@@ -552,12 +561,13 @@ export default function ChatWindow({
                 : undefined
             }
           >
-            {m.role === "assistant" && <Avatar size="h-7 w-7" />}
+            {m.role === "assistant" && <Avatar size="h-7 w-7" event={event} />}
             <div
-              className={`max-w-[86%] break-words rounded-2xl px-4 py-2.5 text-[15px] leading-6 sm:max-w-[82%] ${m.old ? "opacity-60" : ""} ${
+              style={event && m.role === "user" ? { background: event.t.board, color: event.t.ink } : undefined}
+              className={`max-w-[86%] break-words rounded-2xl px-4 py-2.5 text-[15px] leading-6 sm:max-w-[82%] ${
                 m.role === "user"
-                  ? "rounded-br-md bg-brand text-white"
-                  : "rounded-bl-md bg-white text-ink shadow-sm"
+                  ? `rounded-br-md ${event ? "shadow-sm" : "bg-brand text-white"}`
+                  : "rounded-bl-md bg-white text-ink shadow-sm ring-1 ring-black/5"
               }`}
             >
               {renderBold(
@@ -589,6 +599,19 @@ export default function ChatWindow({
           </div>
         )}
 
+        {stage === "help" && (
+          <div className="cm-pop flex flex-wrap gap-2 pl-9">
+            {helpNext.map((id) => (
+              <button key={id} type="button" onClick={() => pickMenu(id, HELP[id].label)} className={chip}>
+                {HELP[id].label}
+              </button>
+            ))}
+            <button type="button" onClick={() => setStage("menu")} className={`${chip} border-black/15 text-ink`}>
+              Main menu
+            </button>
+          </div>
+        )}
+
         {stage === "parts" && (
           <div className="cm-pop flex flex-wrap gap-2 pl-9">
             {partOptions.map((o) => (
@@ -614,7 +637,7 @@ export default function ChatWindow({
         {/* Real options from the catalog (engine, trim, and so on) */}
         {choices && (
           <div className="cm-pop pl-9">
-            <p className="mb-2 text-[13px] font-semibold text-muted-foreground">
+            <p className={`mb-2 w-fit text-[13px] font-semibold ${event ? "rounded-full px-3 py-1" : "text-muted-foreground"}`} style={event ? { color: event.t.text, background: event.t.bg } : undefined}>
               {choices.level === "confirm"
                 ? "Is this your vehicle?"
                 : choices.spec === "more"
@@ -668,7 +691,7 @@ export default function ChatWindow({
 
         {loading && (
           <div className="cm-pop flex items-end gap-2">
-            <Avatar size="h-7 w-7" active />
+            <Avatar size="h-7 w-7" active event={event} />
             <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md bg-white px-4 py-3 shadow-sm">
               <span className="cm-dot h-1.5 w-1.5 rounded-full bg-brand" />
               <span
@@ -680,16 +703,17 @@ export default function ChatWindow({
                 style={{ animationDelay: "0.3s" }}
               />
               <span className="ml-1 text-xs text-muted-foreground">
-                Axel is checking the catalog
+                {loading}
               </span>
             </div>
           </div>
         )}
         <div ref={endRef} />
       </div>
+      </div>
 
       {/* Input */}
-      <div className="border-t border-border bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className={`relative z-10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${event ? "" : "border-t border-border"} ${!event || event.xmas ? "bg-white" : ""}`} style={event && !event.xmas ? { background: event.t.bg, color: event.t.text } : undefined}>
         <div className="flex gap-2">
           <label htmlFor="axel-input" className="sr-only">
             Message Axel
@@ -701,18 +725,19 @@ export default function ChatWindow({
             onKeyDown={(e) => e.key === "Enter" && send()}
             maxLength={500}
             placeholder="Ask Axel, or paste your VIN..."
-            className="min-w-0 flex-1 rounded-full border border-input bg-secondary px-4 py-3 text-base outline-none sm:py-2.5 sm:text-[15px] focus:border-brand focus:ring-2 focus:ring-brand/20"
+            className="min-w-0 flex-1 rounded-full border border-input bg-secondary px-4 py-3 text-base text-ink outline-none placeholder:text-ink/60 sm:py-2.5 sm:text-[15px] focus:border-brand focus:ring-2 focus:ring-brand/20"
           />
           <button
             type="button"
             onClick={() => send()}
-            disabled={loading || !input.trim()}
-            className="shrink-0 rounded-full bg-brand px-5 py-3 text-sm font-bold text-white transition hover:bg-brand-dark disabled:opacity-50 sm:py-2.5"
+            disabled={Boolean(loading) || !input.trim()}
+            className="shrink-0 rounded-full bg-brand px-5 py-3 text-sm font-bold text-white transition hover:bg-brand-dark disabled:opacity-70 sm:py-2.5"
+            style={event && !event.xmas ? { background: event.t.board, color: event.t.ink } : undefined}
           >
             Send
           </button>
         </div>
-        <p className="mt-2 text-center text-[11px] text-muted-foreground">
+        <p className={`mt-2 text-center text-[11px] ${event && !event.xmas ? "" : "text-muted-foreground"}`}>
           Parts shown are matched to your vehicle from our catalog.
         </p>
       </div>

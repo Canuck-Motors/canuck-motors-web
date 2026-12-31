@@ -4,6 +4,7 @@ import { enabled as warrantyEnabled, localWarrantyPreview, orderInfo, warrantyHi
 import { stages as warrantyStages, type Status as WarrantyStatus } from "@/lib/warranty-model";
 import type { Metadata } from "next";
 import { grandTotal, storedTaxLines } from "@/lib/order-totals";
+import { loadOrderDiscount } from "@/lib/order-discount";
 import UberTracking from "@/components/uber/UberTracking";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -71,6 +72,8 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
   if (!order) {
     notFound();
   }
+
+  const offer = await loadOrderDiscount(supabase, order.id);
 
   const [{ data: items }, { data: shipments }, { data: history }, { data: returnRequests }] =
     await Promise.all([
@@ -1067,6 +1070,12 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                   {order.fulfillment_status.replaceAll("_", " ")}
                 </dd>
               </div>
+              {offer && (
+                <div className="flex justify-between gap-4 text-emerald-300">
+                  <dt>{offer.label}</dt>
+                  <dd className="font-bold">You saved ${offer.saved.toFixed(2)}</dd>
+                </div>
+              )}
               <div className="flex justify-between gap-4">
                 <dt className="text-white/50">Subtotal</dt>
                 <dd className="font-bold">${Number(order.subtotal).toFixed(2)}</dd>

@@ -171,6 +171,7 @@ export default function ProductImport() {
             <a
               className="mt-2 flex items-center gap-2 font-semibold text-brand-dark hover:underline"
               href="/admin/inventory/import/export"
+              download
             >
               <Download size={15} />
               Download today’s stock (edit it and upload)

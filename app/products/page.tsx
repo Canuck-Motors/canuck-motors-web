@@ -1,3 +1,5 @@
+import PageLine from "@/components/PageLine";
+import OfferFall from "@/components/promo/OfferFall";
 import ProductGridView from "@/components/ProductGridView";
 import { sortByTypeOrder } from "@/lib/product-order";
 import type { Metadata } from "next";
@@ -92,6 +94,8 @@ export default async function ProductsPage() {
               to narrow results by year, make, model, engine, and trim.
             </p>
           </div>
+          <PageLine />
+          <OfferFall />
         </section>
 
         <section className="cm-container py-12 md:py-16">

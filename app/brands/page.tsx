@@ -1,3 +1,5 @@
+import PageLine from "@/components/PageLine";
+import OfferFall from "@/components/promo/OfferFall";
 import styles from "./BrandDrive.module.css";
 import BrandDrive from "./BrandDrive";
 import type { Metadata } from "next";
@@ -68,6 +70,8 @@ export default async function BrandsPage() {
               fitment before ordering.
             </p>
           </div>
+          <PageLine />
+          <OfferFall />
         </section>
 
         <section className="cm-container py-12 md:py-16">

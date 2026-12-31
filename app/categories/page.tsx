@@ -1,3 +1,5 @@
+import PageLine from "@/components/PageLine";
+import OfferFall from "@/components/promo/OfferFall";
 import { safeJsonLd } from "@/lib/json-ld";
 import { getVisibleCategories } from "@/lib/categories";
 import type { Metadata } from "next";
@@ -69,7 +71,8 @@ export default async function CategoriesPage() {
               </p>
             </span>
           </div>
-          <div className="cm-stripe h-1 w-full" />
+          <PageLine />
+          <OfferFall />
         </section>
 
         <div className="relative z-10">

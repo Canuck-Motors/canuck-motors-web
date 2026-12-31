@@ -1,3 +1,5 @@
+import PageLine from "@/components/PageLine";
+import OfferFall from "@/components/promo/OfferFall";
 import ProductGridView from "@/components/ProductGridView";
 import BrandNeon from "@/components/BrandNeon";
 import VehicleParts from "@/components/VehicleParts";
@@ -361,6 +363,8 @@ export default async function VehicleProductsPage({ params }: PageProps) {
           />
 
         </div>
+        <PageLine />
+        <OfferFall />
       </section>
 
       <div className="cm-container py-10 md:py-14">

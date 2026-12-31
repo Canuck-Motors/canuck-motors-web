@@ -1,3 +1,5 @@
+import PageLine from "@/components/PageLine";
+import OfferFall from "@/components/promo/OfferFall";
 import AboutAxel from "./AboutAxel";
 
 export default function AboutHero({
@@ -31,6 +33,8 @@ export default function AboutHero({
         )}
       </div>
       {assembly && <AboutAxel />}
+      <PageLine />
+      <OfferFall />
     </section>
   );
 }

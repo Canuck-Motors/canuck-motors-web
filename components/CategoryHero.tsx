@@ -1,3 +1,5 @@
+import PageLine from "@/components/PageLine";
+import OfferFall from "@/components/promo/OfferFall";
 import Image from "next/image";
 import Link from "next/link";
 import { existsSync } from "node:fs";
@@ -105,6 +107,8 @@ export function CategoryHero({
           </div>
         )}
       </div>
+      <PageLine />
+      <OfferFall />
     </section>
   );
 }

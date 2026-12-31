@@ -9,23 +9,12 @@
   mask-image: radial-gradient(ellipse 51% 75% at center, black 62%, transparent);
 }
 
+/* graphite.webp with its blue backlight recoloured to the brand red (#d62828) */
 .photo {
   position: absolute;
   inset: 0;
-  background: url("./graphite.webp") center / cover no-repeat;
+  background: url("./backlit-red.webp") center / cover no-repeat;
   mask-image: linear-gradient(transparent, black 12%, black 88%, transparent);
-}
-
-/* Tint the backlight while leaving the LEDs and wet floor untouched. */
-.photo::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 26%;
-  background: #d62828;
-  mix-blend-mode: color;
-  mask-image:
-    linear-gradient(black 48%, transparent 56%),
-    linear-gradient(90deg, black 18%, transparent 22%, transparent 78%, black 82%);
 }
 
 /* Only dim the two LED clusters and their reflections on the wet floor.

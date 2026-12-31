@@ -1,3 +1,5 @@
+import PageLine from "@/components/PageLine";
+import OfferFall from "@/components/promo/OfferFall";
 import ProductGridView from "@/components/ProductGridView";
 import BrandNeon from "@/components/BrandNeon";
 import type { Metadata } from "next";
@@ -141,6 +143,8 @@ export default async function BrandModelPage({ params }: PageProps) {
             </div>
           )}
         </div>
+        <PageLine />
+        <OfferFall />
       </section>
 
       <section className="cm-container py-12 md:py-16">

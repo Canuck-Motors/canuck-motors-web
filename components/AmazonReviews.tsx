@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Quote, Star, X } from "lucide-react";
 import { reviewUrl, visibleReviews, type AmazonReview } from "@/lib/amazon-reviews";
 
@@ -45,7 +45,8 @@ function ReviewCard({ review }: { review: AmazonReview }) {
   );
 }
 
-export function AmazonReviews() {
+// `falling` = the running offer's bats, leaves or snow; it sits behind the reviews so they stay easy to read
+export function AmazonReviews({ falling }: { falling?: ReactNode }) {
   const reviews = visibleReviews();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -143,6 +144,7 @@ export function AmazonReviews() {
     <section className="relative overflow-hidden bg-ink py-20 text-white md:py-24" aria-labelledby="reviews-title">
       <span className="cm-smoke pointer-events-none absolute -left-24 top-0 h-80 w-80 rounded-full bg-brand/20 blur-3xl" />
       <span className="cm-smoke pointer-events-none absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-orange-900/30 blur-3xl" style={{ animationDelay: "-3s" }} />
+      {falling && <div className="pointer-events-none absolute inset-0 z-0">{falling}</div>}
       <div className="cm-container relative">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

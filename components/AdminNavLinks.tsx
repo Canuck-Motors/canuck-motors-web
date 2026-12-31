@@ -8,6 +8,7 @@ import {
   ClipboardList,
   CreditCard,
   Gauge,
+  Megaphone,
   PanelTop,
   Route,
   ImageIcon,
@@ -53,6 +54,7 @@ export function AdminNavLinks({
         { href: "/admin/navigation", label: "Top menu", icon: PanelTop },
         { href: "/admin/fulfillment", label: "Fulfillment", icon: Route },
         { href: "/admin/stripe", label: "Stripe", icon: CreditCard },
+        { href: "/admin/offers", label: "Offers", icon: Megaphone },
       ]
     : [...baseLinks.slice(0, 4), categoriesLink, ...baseLinks.slice(4)];
 

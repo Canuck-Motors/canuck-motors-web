@@ -141,7 +141,57 @@ export async function createStripeCustomer(input: {
   return payload.id as string;
 }
 
+// A one-time coupon for one order. Its name is what the customer reads on the Stripe page.
+export async function createStripeCoupon(input: { orderId: string; amountOffCents: number; name: string }) {
+  const body = new URLSearchParams({
+    amount_off: String(input.amountOffCents),
+    currency: "cad",
+    duration: "once",
+    max_redemptions: "1",
+    name: input.name.slice(0, 40),
+    "metadata[order_id]": input.orderId,
+  });
+  const response = await fetch(`${STRIPE_API_BASE}/coupons`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${getStripeSecretKey()}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Idempotency-Key": `coupon:${createHash("sha256").update(body.toString()).digest("hex")}`,
+    },
+    body,
+    cache: "no-store",
+  });
+  const payload = await response.json();
+  if (!response.ok || !payload?.id) throw new Error(payload?.error?.message || "Could not add the offer to the payment.");
+  return payload.id as string;
+}
+
+// Never throws: a session that is already closed or paid can't be expired, and that is fine.
+export async function expireStripeCheckoutSession(id: string) {
+  try {
+    await fetch(`${STRIPE_API_BASE}/checkout/sessions/${encodeURIComponent(id)}/expire`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${getStripeSecretKey()}` },
+      cache: "no-store",
+    });
+  } catch (error) {
+    console.error("Could not close an old Stripe session:", error);
+  }
+}
+
+// Stripe keeps a payment page open for 30 minutes to 24 hours. During an offer it closes when the
+// offer ends, or as soon after as Stripe allows.
+export function offerSessionExpiry(endsAt: string, now = Date.now()) {
+  const step = 300; // rounded to 5 minutes, so a double click asks Stripe for the same thing
+  const soonest = Math.ceil((now / 1000 + 31 * 60) / step) * step;
+  const ends = Math.floor(new Date(endsAt).getTime() / 1000);
+  return ends > now / 1000 + 23 * 3600 ? null : Math.max(soonest, ends);
+}
+
 export async function createStripeCheckoutSession(input: {
+  attempt?: number;
+  couponId?: string | null;
+  offerEndsAt?: string | null;
   orderId: string;
   orderNumber: string;
   customerEmail: string | null;
@@ -160,6 +210,9 @@ export async function createStripeCheckoutSession(input: {
   const body = new URLSearchParams();
 
   body.set("mode", "payment");
+  if (input.couponId) body.set("discounts[0][coupon]", input.couponId);
+  const expiresAt = input.offerEndsAt ? offerSessionExpiry(input.offerEndsAt) : null;
+  if (expiresAt) body.set("expires_at", String(expiresAt));
   body.set("custom_text[submit][message]", "Genuine auto parts from Canuck Motors. Questions about your order? Contact our support team.");
   // Uber orders already have the delivery address, so only ask for what the card needs.
   const ownAddress = !!input.delivery && !input.delivery.collectAddress;
@@ -219,7 +272,7 @@ export async function createStripeCheckoutSession(input: {
     }
   });
 
-  const response = await postCheckoutSession(body, `checkout:${input.orderId}`);
+  const response = await postCheckoutSession(body, `checkout:${input.orderId}:${input.attempt ?? 0}`);
 
   const payload = await response.json();
 

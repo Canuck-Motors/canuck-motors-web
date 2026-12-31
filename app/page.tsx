@@ -4,6 +4,9 @@ import { FeaturedProducts } from "@/components/FeaturedProducts";
 import { AmazonReviews } from "@/components/AmazonReviews";
 import TrustStrip from "@/components/TrustStrip";
 import Reveal from "@/components/Reveal";
+import FallingScene from "@/components/promo/FallingScene";
+import PromoBanner from "@/components/promo/PromoBanner";
+import { getActivePromo } from "@/lib/promo-store";
 
 // Fixed-height placeholder so the page does not jump when data arrives
 // (keeps Cumulative Layout Shift low, which helps SEO).
@@ -21,19 +24,29 @@ function SectionSkeleton({
   );
 }
 
-export default function Home() {
+export default async function Home() {
+  const promo = await getActivePromo();
   return (
     <>
 
 
       <main id="main-content">
-        <Hero />
+        <div className="relative">
+          <Hero offer={promo} />
+          {promo && promo.content.fall !== "none" && <FallingScene kind={promo.content.fall} endsAt={promo.ends_at} />}
+        </div>
+
+        {promo?.show_home && (
+          <div className="cm-container pt-10 md:pt-14">
+            <PromoBanner content={promo.content} link={promo.link} endsAt={promo.ends_at} />
+          </div>
+        )}
 
         <Reveal>
           <TrustStrip />
         </Reveal>
 
-        <AmazonReviews />
+        <AmazonReviews falling={promo && promo.content.fall !== "none" ? <FallingScene kind={promo.content.fall} endsAt={promo.ends_at} fromMenu={false} more /> : undefined} />
 
         <Suspense
           fallback={

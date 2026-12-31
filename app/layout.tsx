@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import Script from "next/script";
 import Header from "@/components/Header";
 import Navbar from "@/components/Navbar";
+import PromoBar from "@/components/promo/PromoBar";
+import { getActivePromo } from "@/lib/promo-store";
 import MiniCart from "@/components/MiniCart";
 import Footer from "@/components/Footer";
 import { Outfit } from "next/font/google";
@@ -69,6 +71,17 @@ const outfit = Outfit({
   subsets: ["latin"],
 });
 
+// The running offer, above the header on every page
+async function OfferBar() {
+  const promo = await getActivePromo();
+  return promo?.show_sign ? <PromoBar promo={promo} /> : null;
+}
+
+// Axel wears the running event's colours
+async function AxelChat() {
+  return <ChatLauncher promo={await getActivePromo()} />;
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -81,6 +94,9 @@ export default function RootLayout({
         <Script id="lang-boot" strategy="beforeInteractive">{LANG_BOOT_SCRIPT}</Script>
       </head>
       <body className={`${outfit.variable} ${outfit.className} antialiased`}>
+  <Suspense fallback={null}>
+    <OfferBar />
+  </Suspense>
   {/* Header reads the current path (usePathname), so it must stream in */}
   <Suspense fallback={<div className="h-20" aria-hidden="true" />}>
     <Header />
@@ -91,7 +107,9 @@ export default function RootLayout({
     <Footer />
   </Suspense>
   <MiniCart />
-  <ChatLauncher />
+  <Suspense fallback={null}>
+    <AxelChat />
+  </Suspense>
   <FrenchRuntime />
   <GoogleAnalytics />
   <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }} />

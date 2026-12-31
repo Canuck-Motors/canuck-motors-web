@@ -8,6 +8,8 @@ import { beginCheckout } from "@/app/checkout/actions";
 import { removeCartItem, updateCartQuantity } from "@/app/cart/actions";
 import { quoteStandardShipping } from "@/app/cart/shipping-actions";
 import { UberDelivery, type DeliveryState } from "@/components/cart/uber-delivery";
+import { useTimeLeft } from "@/components/promo/Countdown";
+import { discountedCents, type Discount } from "@/lib/promo";
 
 type CartLine = {
   id: number;
@@ -30,6 +32,7 @@ type SaveState = "idle" | "saving" | "saved" | "error";
 
 export default function CartInteractive({
   initialLines,
+  discount = null,
   uberEligible = false,
   mcfOn = false,
   uberDefaults,
@@ -37,6 +40,7 @@ export default function CartInteractive({
   shipAccountLabel = "",
 }: {
   initialLines: CartLine[];
+  discount?: Discount | null;
   uberEligible?: boolean;
   mcfOn?: boolean;
   uberDefaults?: DeliveryState["fields"];
@@ -145,6 +149,17 @@ export default function CartInteractive({
       ),
     [lines],
   );
+
+  // The offer goes away by itself when its time is up, even while the cart is open
+  const offerLeft = useTimeLeft(discount?.ends_at ?? "9999-12-31T00:00:00Z");
+  const offer = discount && offerLeft !== 0 ? discount : null;
+  const savings = offer
+    ? lines.reduce((sum, line) => {
+        const cents = Math.round(line.product.price * 100);
+        return sum + (cents - discountedCents(cents, offer.percent)) * line.quantity;
+      }, 0) / 100
+    : 0;
+  const offerHours = Math.floor((offerLeft ?? 0) / 3_600_000);
 
   const stockProblem = lines.some((l) => l.available != null && l.quantity > l.available);
   const closedProblem = lines.some((l) => !!l.closedCategory);
@@ -503,6 +518,19 @@ export default function CartInteractive({
               <span>Subtotal</span>
               <span className="font-semibold text-white">${subtotal.toFixed(2)}</span>
             </li>
+            {offer && (
+              <li className="flex items-start justify-between gap-3 rounded-xl bg-emerald-400/10 px-3 py-2.5 text-emerald-300">
+                <span className="font-semibold">
+                  {offer.name} ({offer.percent}% off)
+                  {offerLeft !== null && offerHours < 72 && (
+                    <span className="block text-xs font-normal text-emerald-300/75" data-no-translate>
+                      {offerHours > 0 ? `Ends in ${offerHours}h ${Math.floor(offerLeft / 60_000) % 60}m` : `Ends in ${Math.floor(offerLeft / 60_000)}m ${Math.floor(offerLeft / 1000) % 60}s`}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 font-bold">-${savings.toFixed(2)}</span>
+              </li>
+            )}
           </ul>
 
           <dl className="mt-4 space-y-3 text-sm">
@@ -525,9 +553,9 @@ export default function CartInteractive({
           </dl>
 
           <div className="mt-5 flex items-end justify-between gap-4 border-t border-white/10 pt-5">
-            <span className="text-sm font-semibold text-white/70">{deliveryFee > 0 ? "Total" : "Subtotal"}</span>
+            <span className="text-sm font-semibold text-white/70">{deliveryFee > 0 || offer ? "Total" : "Subtotal"}</span>
             <span className="text-3xl font-black tracking-tight" aria-live="polite">
-              ${(subtotal + deliveryFee).toFixed(2)}
+              ${(subtotal - savings + deliveryFee).toFixed(2)}
             </span>
           </div>
 
@@ -581,6 +609,7 @@ export default function CartInteractive({
           <form action={beginCheckout}>
             <input type="hidden" name="fit_confirmed" value={fitConfirmed ? "yes" : "no"} />
             <input type="hidden" name="delivery_method" value={delivery.method} />
+            <input type="hidden" name="offer_percent" value={offer?.percent ?? 0} />
             <input type="hidden" name="s_mode" value={shipTo} />
             {shipTo === "other" && (
               <>

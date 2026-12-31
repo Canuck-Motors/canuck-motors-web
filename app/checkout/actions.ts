@@ -6,7 +6,7 @@ import { checkoutOrigin } from "@/lib/checkout-origin";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createStripeCheckoutSession, createStripeCustomer, stripeTaxEnabled } from "@/lib/stripe";
+import { createStripeCheckoutSession, createStripeCoupon, createStripeCustomer, expireStripeCheckoutSession, stripeTaxEnabled } from "@/lib/stripe";
 import { imageUrl, isVideo } from "@/lib/product-images";
 import { getUberQuote } from "@/lib/uber-direct";
 import {
@@ -18,6 +18,9 @@ import {
   type ShippingQuote,
   type ShipTo,
 } from "@/lib/standard-shipping";
+import { getLiveDiscount } from "@/lib/promo-store";
+import type { Discount } from "@/lib/promo";
+import { copyGstToOrder } from "@/lib/customer-gst";
 import { CLOSED_CATEGORY_MESSAGE, closedCartItems } from "@/lib/closed-cart";
 
 export async function beginCheckout(formData: FormData) {
@@ -144,6 +147,14 @@ export async function beginCheckout(formData: FormData) {
     }
   }
 
+  // The offer started, changed or ended since the cart was opened: show the new total before paying.
+  const live = await getLiveDiscount();
+  if (Number(formData.get("offer_percent") ?? 0) !== (live?.percent ?? 0)) {
+    redirect(
+      `/cart?checkout_error=${encodeURIComponent(live ? `The ${live.name} discount is now ${live.percent}%. Please check your new total.` : "The offer has ended, so your total has changed. Please check it and try again.")}`
+    );
+  }
+
   const returnOrigin = checkoutOrigin((await headers()).get("origin"), process.env);
   const { data: prepared, error: prepareError } = await supabase.rpc(
     "prepare_checkout_order"
@@ -159,6 +170,17 @@ export async function beginCheckout(formData: FormData) {
     order_number: string;
   };
 
+  // The database prices the order with the offer running right now (or puts normal prices back).
+  const admin = createAdminClient();
+  const { data: applied, error: discountError } = await admin.rpc("apply_order_discount", { p_order_id: order.order_id });
+  const discountMissing = discountError?.code === "PGRST202"; // database/promo_discount.sql not run yet
+  if (discountError && !(discountMissing && !live)) {
+    console.error("Offer could not be applied to order", order.order_id, discountError.message);
+    await admin.rpc("release_checkout_order", { p_order_id: order.order_id, p_reason: "Offer could not be applied" });
+    redirect(`/cart?checkout_error=${encodeURIComponent("Could not work out your discount. Please try again.")}`);
+  }
+  const discount = (applied ?? null) as Discount | null;
+
   const { data: orderRow, error: orderError } = await supabase
     .from("orders")
     .select("id, order_number, customer_email, total_amount, currency")
@@ -171,9 +193,10 @@ export async function beginCheckout(formData: FormData) {
 
   const { data: items, error: itemsError } = await supabase
     .from("order_items")
-    .select("product_name, sku, unit_price, quantity")
+    .select(discount ? "product_name, sku, unit_price:original_unit_price, quantity" : "product_name, sku, unit_price, quantity")
     .eq("order_id", order.order_id)
-    .order("id");
+    .order("id")
+    .returns<{ product_name: string; sku: string; unit_price: number; quantity: number }[]>();
 
   if (itemsError || !items?.length) {
     redirect("/cart?checkout_error=Order%20items%20could%20not%20be%20loaded");
@@ -194,7 +217,9 @@ export async function beginCheckout(formData: FormData) {
     if (imgs[0]) photoBySku.set(String(p.sku), imageUrl(imgs[0].path));
   }
 
-  const admin = createAdminClient();
+  // For the invoice only: tax is charged the same with or without a GST number
+  await copyGstToOrder(authData.user.id, orderRow.id);
+
   let checkoutUrl: string | null = null;
 
   const shippingCents = uberQuote?.feeCents ?? stdQuote?.cents ?? 0;
@@ -255,7 +280,23 @@ export async function beginCheckout(formData: FormData) {
       });
     }
 
+    // Stripe shows the normal prices, then the offer as its own line. The amount is exactly the
+    // difference to our order total, so both sides always agree to the cent.
+    const fullCents = items.reduce((t, i) => t + Math.round(Number(i.unit_price) * 100) * i.quantity, 0);
+    const offCents = discount ? fullCents - Math.round(Number(orderRow.total_amount) * 100) : 0;
+    const couponId = discount && offCents > 0
+      ? await createStripeCoupon({ orderId: orderRow.id, amountOffCents: offCents, name: `${discount.name} (${discount.percent}% off)` })
+      : null;
+    const { data: earlier } = await admin
+      .from("payments")
+      .select("provider_checkout_session_id")
+      .eq("order_id", orderRow.id)
+      .eq("provider", "stripe");
+
     const session = await createStripeCheckoutSession({
+      attempt: earlier?.length ?? 0,
+      couponId,
+      offerEndsAt: discount?.ends_at ?? null,
       orderId: orderRow.id,
       orderNumber: orderRow.order_number,
       customerEmail: orderRow.customer_email,
@@ -299,6 +340,15 @@ export async function beginCheckout(formData: FormData) {
     }
 
     checkoutUrl = session.url;
+
+    // Close this order's older payment pages: they may still show a price that no longer applies.
+    // The webhook ignores their "expired" event because this newer session exists.
+    await Promise.all(
+      (earlier ?? [])
+        .map((p) => p.provider_checkout_session_id as string | null)
+        .filter((id): id is string => !!id && id !== session.id)
+        .map((id) => expireStripeCheckoutSession(id))
+    );
   } catch (error) {
     await admin.rpc("release_checkout_order", {
       p_order_id: orderRow.id,

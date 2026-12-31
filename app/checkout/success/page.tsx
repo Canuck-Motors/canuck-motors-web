@@ -3,10 +3,12 @@ import { prompt as warrantyPrompt } from "@/lib/warranty-model";
 import type { Metadata } from "next";
 import { recordStripeTax } from "@/lib/stripe-tax";
 import { grandTotal, storedTaxLines } from "@/lib/order-totals";
+import { loadOrderDiscount } from "@/lib/order-discount";
 import { sendOrderConfirmation } from "@/lib/order-confirmation";
 import UberTracking from "@/components/uber/UberTracking";
 import { bookUberForOrder } from "@/lib/uber-booking";
 import Link from "next/link";
+import PromoMotif from "@/components/promo/PromoMotif";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -246,6 +248,7 @@ export default async function CheckoutSuccessPage({
   const failed = order?.payment_status === "failed";
   const nice = (v: string) => v.replace(/_/g, " ");
   const items = order?.order_items ?? [];
+  const offer = await loadOrderDiscount(supabase, order.id);
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[linear-gradient(180deg,#fff1f1_0%,#ffffff_38%,#f7f7f8_100%)]">
@@ -254,6 +257,13 @@ export default async function CheckoutSuccessPage({
       <div className="pointer-events-none absolute -right-24 top-40 h-96 w-96 rounded-full bg-emerald-300/15 blur-3xl" aria-hidden="true" />
       <div className="relative mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
         {paid && order?.delivery_method === "uber" && <UberTracking orderId={order.id} />}
+        {paid && (
+          <p className="cm-rise flex items-center justify-center gap-3 text-balance text-center text-2xl font-black leading-tight tracking-[-0.03em] text-ink sm:text-3xl">
+            <PromoMotif motif="leaf" a="#d62828" b="#ffffff" className="h-9 w-9 shrink-0" />
+            <span>Thanks for supporting a Canadian company</span>
+            <PromoMotif motif="leaf" a="#d62828" b="#ffffff" className="hidden h-9 w-9 shrink-0 sm:block" />
+          </p>
+        )}
         <div className="mt-8 overflow-hidden rounded-[32px] border border-black/5 bg-white p-6 text-center shadow-[0_24px_70px_rgba(0,0,0,0.08)] sm:p-8 md:p-12">
           {paid ? (
             <SuccessBadge />
@@ -353,6 +363,12 @@ export default async function CheckoutSuccessPage({
                         </dd>
                       </div>
                     ))}
+                  </div>
+                )}
+                {offer && (
+                  <div className="flex justify-between gap-4 rounded-xl bg-green-50 px-3 py-2 text-green-800">
+                    <dt className="font-semibold">{offer.label}</dt>
+                    <dd className="font-bold">You saved ${offer.saved.toFixed(2)}</dd>
                   </div>
                 )}
                 {Number(order.delivery_fee ?? 0) > 0 && (
