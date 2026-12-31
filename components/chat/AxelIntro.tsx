@@ -11,13 +11,14 @@ import { shouldPlay, markPlayed } from "./introSession";
 
 import type { Holiday } from "./holidayScene";
 
-// Each scene's canvas, its size on the page, and how much of its height the greeting takes when it shrinks away
+// Each scene's canvas, its size on the page, how much of its height the greeting takes, and a picture of its last frame.
+// That picture is what shrinks into the button, so save a new one if the end of a scene changes.
 const SMALL = "w-[min(60vw,15rem,44dvh)]";
 const STAGE = {
-  axel: { width: 392, height: 392, shape: "aspect-square", size: SMALL, bubble: 0.275 },
-  halloween: { width: 784, height: 960, shape: "aspect-[392/480]", size: SMALL, bubble: 0.225 },
-  christmas: { width: 1280, height: 1060, shape: "aspect-[640/530]", size: "w-[min(88vw,25rem,66dvh)]", bubble: 0.212 },
-  easter: { width: 860, height: 976, shape: "aspect-[430/488]", size: "w-[min(66vw,16.8rem,50dvh)]", bubble: 0.225 },
+  axel: { width: 392, height: 392, shape: "aspect-square", size: SMALL, bubble: 0.275, picture: "/chat/axel-end.webp" },
+  halloween: { width: 784, height: 960, shape: "aspect-[392/480]", size: SMALL, bubble: 0.225, picture: "/chat/halloween-end.webp" },
+  christmas: { width: 1280, height: 1060, shape: "aspect-[640/530]", size: "w-[min(88vw,25rem,66dvh)]", bubble: 0.212, picture: "/chat/christmas-end.webp" },
+  easter: { width: 860, height: 976, shape: "aspect-[430/488]", size: "w-[min(66vw,16.8rem,50dvh)]", bubble: 0.225, picture: "/chat/easter-end.webp" },
 } as const;
 
 // Root layouts can survive navigation after an offer is stopped. Check the
@@ -66,8 +67,13 @@ export default function AxelIntro({ onOpen, onActive, hasChat }: { hasChat: bool
     const gear = document.querySelector<HTMLElement>("[data-axel-gear]");
     const done = () => setShow(false);
     if (!still || !gear) return done();
-    return drawGenie(still, gear, done, STAGE[holiday ?? "axel"].bubble);
+    return drawGenie(still, gear, done, STAGE[holiday ?? "axel"]);
   }, [leaving, show, holiday]);
+
+  // Load the last picture early, so it is ready when the intro ends
+  useEffect(() => {
+    if (show) new Image().src = STAGE[holiday ?? "axel"].picture;
+  }, [show, holiday]);
 
   useEffect(() => {
     setLeaving(false);

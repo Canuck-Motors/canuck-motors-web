@@ -67,6 +67,7 @@ export async function updateSession(request: NextRequest) {
   "/deals",
   "/about",
   "/contact",
+  "/warranty-returns-exchanges",
   "/blogs",
   "/blog",
   "/llms.txt",

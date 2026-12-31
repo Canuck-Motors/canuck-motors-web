@@ -213,7 +213,7 @@ export function santa(c: Paint, image: HTMLImageElement, t: number) {
   c.restore();
 
   presents(c, t);
-  if (t >= 5) { stage.width = wave.width = 0; stage = wave = undefined; } // finished: give the memory back
+  if (t >= 5) stage = wave = undefined; // finished: give the memory back
 
   // 4. Light snow in front
   c.fillStyle = "#fff";

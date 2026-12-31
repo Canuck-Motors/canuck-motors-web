@@ -1,76 +1,74 @@
-// The final frame has a transparent gap between the greeting and the antennae.
-// `bubble` is how much of the height the greeting takes.
-export function drawGenie(still: HTMLCanvasElement, gear: HTMLElement, done: () => void, bubble = 0.275) {
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return done();
+export type Genie = { picture: string; bubble: number }; // the finished drawing, and how much of its height the greeting takes
 
+const STRIPS = 30;
+const LENGTH = 940;
+
+// The finished drawing pours into Axel's gear, feet first.
+// It is a ready-made picture cut into strips that are only moved and squeezed with CSS transforms.
+// Do not go back to slicing a canvas here: iPhones lock up for several seconds on that.
+export function drawGenie(still: HTMLCanvasElement, gear: HTMLElement, done: () => void, { picture, bubble }: Genie) {
   const rect = still.getBoundingClientRect();
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  const pad = 48;
-  const left = rect.left - pad;
-  const top = rect.top - 12;
   const w = rect.width;
   const h = rect.height;
-  const width = w + pad * 2;
-  const height = h + 110;
-  canvas.width = Math.ceil(width * ratio);
-  canvas.height = Math.ceil(height * ratio);
-  canvas.setAttribute("aria-hidden", "true");
-  Object.assign(canvas.style, {
-    position: "fixed", pointerEvents: "none", zIndex: "51",
-    left: left + "px", top: top + "px", width: width + "px", height: height + "px",
-  });
-  ctx.scale(ratio, ratio);
-  document.body.append(canvas);
+  const box = document.createElement("div");
+  box.setAttribute("aria-hidden", "true");
+  box.dataset.genie = "";
+  Object.assign(box.style, { position: "fixed", pointerEvents: "none", zIndex: "51", left: rect.left + "px", top: rect.top + "px", width: w + "px", height: h + "px" });
 
-  // Work from one small copy and at most about 150 strips a frame. Slicing the full-size drawing
-  // row by row (over 1,000 a frame for Santa) made iPhones run out of memory and reload the page.
-  const shot = document.createElement("canvas");
-  shot.width = Math.min(still.width, Math.round(w * ratio));
-  shot.height = Math.round((shot.width * still.height) / still.width);
-  shot.getContext("2d")?.drawImage(still, 0, 0, shot.width, shot.height);
-  still.style.visibility = "hidden";
-  const step = Math.max(1, Math.ceil(shot.height / 190));
-  const split = Math.round(shot.height * bubble);
-  const ease = (v: number) => {
-    const x = Math.max(0, Math.min(1, v));
-    return x * x * (3 - 2 * x);
-  };
-  const start = performance.now();
+  const start0 = bubble * h;
+  const tall = (h - start0) / STRIPS;
+  const strips = Array.from({ length: STRIPS }, (_, i) => {
+    const strip = document.createElement("div");
+    const y = start0 + i * tall;
+    Object.assign(strip.style, {
+      position: "absolute", left: "0", top: "0", width: w + "px", height: tall + 0.3 + "px", // a little overlap hides the joins
+      backgroundImage: `url("${picture}")`, backgroundSize: `${w}px ${h}px`, backgroundPosition: `0 ${-y}px`, backgroundRepeat: "no-repeat",
+      transformOrigin: "0 0", transform: `translate(0px, ${y}px)`, willChange: "transform",
+    });
+    box.append(strip);
+    return strip;
+  });
+
+  const clamp = (v: number) => Math.max(0, Math.min(1, v));
+  const ease = (v: number) => { const x = clamp(v); return x * x * (3 - 2 * x); };
+  let start = 0;
   let frame = 0;
   let pulse: Animation | undefined;
+
   const paint = (now: number) => {
-    const time = Math.max(0, (now - start) / 940);
+    if (!start) start = now;
+    const time = (now - start) / LENGTH;
     if (time >= 1) return done();
     const target = gear.getBoundingClientRect();
-    const tx = target.left + target.width / 2 - left;
-    const ty = target.top + target.height / 2 - top;
-    ctx.clearRect(0, 0, width, height);
+    const tx = target.left + target.width / 2 - rect.left;
+    const ty = target.top + target.height / 2 - rect.top;
+    // Only the greeting is left on the original canvas; it floats up and fades
     const fade = ease(time / 0.23);
-    if (fade < 1) {
-      ctx.globalAlpha = 1 - fade;
-      ctx.drawImage(shot, 0, 0, shot.width, split, pad, 12 - 9 * fade, w, h * split / shot.height);
-      ctx.globalAlpha = 1;
-    }
+    still.style.opacity = String(1 - fade);
+    still.style.transform = `translateY(${-9 * fade}px)`;
 
-    // Pull the feet first. Shared pixel boundaries prevent seams between strips.
-    let last = 0;
-    let from = split;
-    for (let row = split; ; row = Math.min(shot.height, row + step)) {
-      const y = row / shot.height;
-      const depth = Math.max(0, Math.min(1, (y - 0.3) / 0.63));
-      const p = ease((time - 0.34 * (1 - depth)) / 0.66);
-      const bottom = Math.round(((12 + y * h) * (1 - p) + ty * p) * ratio) / ratio;
-      const size = w * (1 - p) ** 1.35;
-      if (row > split && bottom > last && size > 0.4) {
-        const cx = (pad + w / 2) * (1 - p) + tx * p - w * 0.14 * Math.sin(Math.PI * p);
-        ctx.drawImage(shot, 0, from, shot.width, row - from, cx - size / 2, last, size, bottom - last);
-      }
-      last = bottom;
-      from = row;
-      if (row >= shot.height) break;
-    }
+    // Where one level of the drawing is now: the lower it is, the earlier it leaves
+    const level = (row: number) => {
+      const y = row / h;
+      const p = ease((time - 0.34 * (1 - clamp((y - 0.3) / 0.63))) / 0.66);
+      const size = Math.max(0.01, (1 - p) ** 1.35);
+      const middle = (w / 2) * (1 - p) + tx * p - w * 0.14 * Math.sin(Math.PI * p);
+      return { size, x: middle - (size * w) / 2, y: row * (1 - p) + ty * p };
+    };
+    let a = level(start0);
+    strips.forEach((strip, i) => {
+      const b = level(start0 + (i + 1) * tall);
+      const q = a.size / b.size;
+      // Fits the strip exactly between its upper and lower edge, so neighbours always meet
+      strip.style.transform = `matrix3d(${[
+        a.size, 0, 0, 0,
+        (b.x * q - a.x) / tall, (b.y * q - a.y) / tall, 0, (q - 1) / tall,
+        0, 0, 1, 0,
+        a.x, a.y, 0, 1,
+      ].map((v) => v.toFixed(6)).join(",")})`;
+      strip.style.opacity = b.size < 0.02 && a.size < 0.02 ? "0" : "1";
+      a = b;
+    });
     if (!pulse && time >= 0.68 && gear.animate) {
       pulse = gear.animate([
         { transform: "scale(1) rotate(0deg)" },
@@ -79,13 +77,28 @@ export function drawGenie(still: HTMLCanvasElement, gear: HTMLElement, done: () 
       ], { duration: 310, easing: "ease-in-out" });
     }
     frame = requestAnimationFrame(paint);
-  }
-  paint(start);
+  };
+
+  let active = true;
+  const image = new Image();
+  const begin = () => {
+    if (!active || frame) return;
+    document.body.append(box);
+    still.style.clipPath = `inset(0 0 ${(1 - bubble) * 100}% 0)`;
+    frame = requestAnimationFrame(paint);
+  };
+  image.onload = begin;
+  image.onerror = () => { if (active) done(); };
+  image.src = picture; // already loaded while the intro was playing
+  if (image.complete && image.naturalWidth) begin();
+  const late = window.setTimeout(() => { if (active && !frame) done(); }, 1500);
+
   return () => {
+    active = false;
+    window.clearTimeout(late);
     cancelAnimationFrame(frame);
     pulse?.cancel();
-    canvas.remove();
-    canvas.width = canvas.height = shot.width = shot.height = 0; // Safari keeps the memory otherwise
-    still.style.visibility = "";
+    box.remove();
+    still.style.clipPath = still.style.opacity = still.style.transform = "";
   };
 }
