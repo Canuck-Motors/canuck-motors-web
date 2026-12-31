@@ -43,7 +43,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   },
 ];
 
-export default function Footer() {
+export default function Footer({ falling }: { falling?: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const [year, setYear] = useState(2026);
 
@@ -59,7 +59,12 @@ export default function Footer() {
   ].filter((s) => s.href);
 
   return (
-    <footer className="bg-ink text-white" aria-labelledby="footer-heading">
+    <footer className="relative isolate bg-ink text-white" aria-labelledby="footer-heading">
+      {falling && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden opacity-70 print:hidden">
+          {falling}
+        </div>
+      )}
       <h2 id="footer-heading" className="sr-only">
         Site footer
       </h2>

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Script from "next/script";
 import Header from "@/components/Header";
 import Navbar from "@/components/Navbar";
+import FallingScene from "@/components/promo/FallingScene";
 import PromoBar from "@/components/promo/PromoBar";
 import { getActivePromo } from "@/lib/promo-store";
 import MiniCart from "@/components/MiniCart";
@@ -77,6 +78,14 @@ async function OfferBar() {
   return promo?.show_sign ? <PromoBar promo={promo} /> : null;
 }
 
+async function SiteFooter() {
+  const promo = await getActivePromo();
+  const falling = promo && promo.content.fall !== "none" ? (
+    <FallingScene kind={promo.content.fall} endsAt={promo.ends_at} fromMenu={false} more />
+  ) : null;
+  return <Footer falling={falling} />;
+}
+
 // Axel wears the running event's colours
 async function AxelChat() {
   return <ChatLauncher promo={await getActivePromo()} />;
@@ -104,7 +113,7 @@ export default function RootLayout({
   <Navbar />
   {children}
   <Suspense fallback={null}>
-    <Footer />
+    <SiteFooter />
   </Suspense>
   <MiniCart />
   <Suspense fallback={null}>
