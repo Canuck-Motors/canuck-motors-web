@@ -1,6 +1,6 @@
 // Transparent 392px canvas. Keep the greeting above drawGenie's 27.5% split.
 type Paint = CanvasRenderingContext2D;
-type Holiday = "halloween" | "christmas";
+export type Holiday = "halloween" | "christmas" | "easter";
 
 function ease(t: number) {
   const u = Math.min(1, Math.max(0, t));
@@ -136,6 +136,51 @@ function christmas(c: Paint, image: HTMLImageElement, t: number) {
   c.globalAlpha = 1;
 }
 
+function easter(c: Paint, image: HTMLImageElement, t: number) {
+  // Two ballistic hops with a short pause on landing.
+  const hop = (start: number, duration: number) => Math.max(0, Math.min(1, (t - start) / duration));
+  const arc = (p: number) => 4 * p * (1 - p);
+  const first = hop(0, 0.86);
+  const second = hop(1.01, 0.77);
+  const x = -65 + 152 * first + 109 * second;
+  const lift = 96 * arc(first) + 74 * arc(second);
+  const size = 194 + 68 * ease(t / 1.78);
+  c.save();
+  c.translate(x, 376 - lift);
+  c.rotate(-0.11 * arc(first) + 0.085 * arc(second) + 0.055 * ease(t - 1.8) * Math.sin(t * 3.6));
+  c.drawImage(image, -size / 2, -size, size, size);
+  c.restore();
+
+  // Painted eggs spring out to either side, settling beside the bunny.
+  const egg = new Path2D("M0 -36C-26 -36 -46 36 0 36C46 36 26 -36 0 -36Z");
+  for (const side of [-1, 1]) {
+    const p = hop(side < 0 ? 1.68 : 1.86, 0.78);
+    if (!p) continue;
+    c.save();
+    c.translate(196 + side * (74 + 40 * p), 337 - arc(p) * 94);
+    c.rotate(side * (0.23 + 2.1 * (1 - p)));
+    const scale = ease(p * 2);
+    c.scale(scale, scale);
+    const shell = c.createRadialGradient(-10, -17, 2, 0, 0, 38);
+    shell.addColorStop(0, "#fff6db");
+    shell.addColorStop(0.4, side < 0 ? "#ff90ab" : "#bc9bff");
+    shell.addColorStop(1, side < 0 ? "#ce2752" : "#6136a6");
+    c.fillStyle = shell;
+    c.fill(egg);
+    c.clip(egg);
+    c.lineWidth = 5;
+    c.strokeStyle = "#ffe483";
+    c.stroke(new Path2D("M-30 -8L-15 2L0 -8L15 2L30 -8"));
+    c.fillStyle = "#fff";
+    for (const dx of [-16, 0, 16]) {
+      c.beginPath();
+      c.arc(dx, 13, 3, 0, 2 * Math.PI);
+      c.fill();
+    }
+    c.restore();
+  }
+}
+
 function greeting(c: Paint, t: number) {
   const reveal = ease((t - 2.52) / 0.48);
   if (!reveal) return;
@@ -162,7 +207,7 @@ export async function loadScene(kind: Holiday, canvas: HTMLCanvasElement) {
   const image = new Image();
   image.src = "/chat/" + kind + ".webp";
   await image.decode();
-  const draw = kind === "halloween" ? halloween : christmas;
+  const draw = { halloween, christmas, easter }[kind];
   return (seconds: number) => {
     c.clearRect(0, 0, 392, 392);
     draw(c, image, seconds);

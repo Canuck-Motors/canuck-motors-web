@@ -9,7 +9,7 @@ import { usePathname } from "next/navigation";
 
 import { shouldPlay, markPlayed } from "./introSession";
 
-type Holiday = "halloween" | "christmas";
+import type { Holiday } from "./holidayScene";
 
 // Root layouts can survive navigation after an offer is stopped. Check the
 // public live-only promotions policy once, only when an intro is due.
@@ -26,6 +26,10 @@ async function currentHoliday(signal: AbortSignal): Promise<Holiday | null> {
   const { sign_top, badge, headline } = data.content;
   const { motif } = eventLook(data.content);
   if (motif === "pumpkin") return "halloween";
+  // Spring and Easter share a flower motif. Only Easter gets the bunny.
+  if (motif === "flower" && [sign_top, badge, headline].some((s) => /\beaster\b/i.test(s ?? ""))) {
+    return "easter";
+  }
   // Generic "holiday" sales also use the ornament motif. Keep those on the car.
   if (motif === "ornament" && [sign_top, badge, headline].some((s) => /christmas|xmas/i.test(s ?? ""))) {
     return "christmas";
