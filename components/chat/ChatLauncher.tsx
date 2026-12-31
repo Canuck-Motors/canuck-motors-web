@@ -10,8 +10,6 @@ import type { Promo } from "@/lib/promo";
 import AxelIcon from "./AxelIcon";
 import { AxelHat, useChatEvent } from "./ChatEvent";
 
-// Never part of the real site: this is only true on a developer's computer
-const EventPreview = process.env.NODE_ENV === "development" ? dynamic(() => import("./EventPreview"), { ssr: false }) : null;
 const ChatWindow = dynamic(() => import("./ChatWindow"), { ssr: false });
 
 const PREFIX = "cm-axel-chat-v2:";
@@ -29,8 +27,7 @@ function wipe(only?: string) {
 }
 
 export default function ChatLauncher({ promo = null }: { promo?: Promo | null }) {
-  const [preview, setPreview] = useState<Promo | null>(null);
-  const event = useChatEvent(preview ?? promo);
+  const event = useChatEvent(promo);
   const [open, setOpen] = useState(false);
   // A saved conversation exists: the button turns white with red text so the
   // customer can see their chat is still there.
@@ -148,7 +145,6 @@ export default function ChatLauncher({ promo = null }: { promo?: Promo | null })
       {(open || started) && who && (
         <div ref={boxRef} className={open ? (closing ? "pointer-events-none" : "") : "hidden"}>
           <ChatWindow key={who} storeKey={`${PREFIX}${who}`} name={firstName} signedIn={who !== "guest"} event={event} onClose={minimize} />
-          {EventPreview && <EventPreview onPick={setPreview} />}
         </div>
       )}
       <button
